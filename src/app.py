@@ -1,0 +1,278 @@
+from fastapi import FastAPI, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
+from starlette.responses import FileResponse
+from fastapi.responses import JSONResponse
+
+from .models import GenerationRequest, GenerationResponse
+from .agents.pipeline import generate_emails
+
+
+from pathlib import Path
+PROJECT_ROOT = Path(__file__).resolve().parent
+FRONTEND_DIR = PROJECT_ROOT / "frontend"
+DIST_DIR = FRONTEND_DIR / "dist"
+
+app = FastAPI(title="Cold Email Bot", version="0.1.0")
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+
+@app.get("/health")
+async def health() -> dict:
+    return {"status": "ok"}
+
+
+@app.post("/generate_email", response_model=GenerationResponse)
+async def generate_email(request: GenerationRequest) -> JSONResponse:
+    try:
+        response = await generate_emails(request)
+        return JSONResponse(content=response.model_dump())
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+# Serve frontend static files (prefer built assets in dist/ if available)
+try:
+    static_dir = DIST_DIR if DIST_DIR.exists() else FRONTEND_DIR
+    app.mount("/static", StaticFiles(directory=str(static_dir)), name="static")
+except Exception:
+    pass
+
+
+from .models import EmailVariant
+
+@app.get("/demo_email", response_model=GenerationResponse)
+async def demo_email():
+    demo = GenerationResponse(
+        research_summary="Company: DemoCo\nIndustry: SaaS\nContact: Alex (CTO)\nYour value proposition: Cut cloud costs by 30%",
+        variants=[
+            EmailVariant(subject="Quick idea for DemoCo", body="Hi Alex,\n\nNoticed DemoCo is scaling rapidly. We help teams cut cloud costs by 30% without performance hits. If worthwhile, happy to share a 10-min teardown on savings we found for similar stacks.\n\nWorth a quick chat?\n\nBest,\nYou", framework="AIDA"),
+        ],
+    )
+    return demo
+
+
+@app.get("/")
+async def root_index():
+    index_path = (DIST_DIR / "index.html") if DIST_DIR.exists() else (FRONTEND_DIR / "index.html")
+    if index_path.exists():
+        return FileResponse(str(index_path))
+    return {"message": "Frontend not built. Use /docs to call the API."}
+
+
+from .models import BatchEmailRequest, BatchEmailResponse
+import asyncio
+
+@app.post("/batch_generate_emails", response_model=BatchEmailResponse)
+async def batch_generate_emails(request: BatchEmailRequest) -> BatchEmailResponse:
+    results = []
+    errors = []
+    
+    for i, profile in enumerate(request.profiles):
+        try:
+            # Add delay between calls to respect rate limits
+            if i > 0:
+                await asyncio.sleep(request.delay_seconds)
+            
+            # Create individual request
+            individual_req = GenerationRequest(
+                profile=profile,
+                links=request.links,
+                tone=request.tone,
+                length=request.length,
+                call_to_action=request.call_to_action,
+                num_variants=request.num_variants,
+                include_critic=request.include_critic,
+            )
+            
+            result = await generate_emails(individual_req)
+            results.append(result)
+            
+        except Exception as e:
+            errors.append(f"Profile {i+1} ({profile.company or profile.name or 'Unknown'}): {str(e)}")
+    
+    return BatchEmailResponse(
+        results=results,
+        total_processed=len(results),
+        errors=errors
+    )
+
+
+from .models import SendEmailRequest, SendEmailResponse, SendBatchEmailsRequest, SendBatchEmailsResponse
+from .utils.email_sender import email_sender
+
+@app.post("/send_email", response_model=SendEmailResponse)
+async def send_email(request: SendEmailRequest) -> SendEmailResponse:
+    try:
+        success = await email_sender.send_email(
+            request.to_email, request.subject, request.body, request.provider
+        )
+        return SendEmailResponse(
+            success=success,
+            message="Email sent successfully" if success else "Failed to send email",
+            provider_used=request.provider if request.provider != "auto" else None
+        )
+    except Exception as e:
+        return SendEmailResponse(
+            success=False,
+            message=str(e),
+            provider_used=None
+        )
+
+
+@app.post("/send_batch_emails", response_model=SendBatchEmailsResponse)
+async def send_batch_emails(request: SendBatchEmailsRequest) -> SendBatchEmailsResponse:
+    results = []
+    total_sent = 0
+    total_failed = 0
+    
+    for i, email_req in enumerate(request.emails):
+        try:
+            # Add delay between sends
+            if i > 0:
+                await asyncio.sleep(request.delay_seconds)
+            
+            success = await email_sender.send_email(
+                email_req.to_email, email_req.subject, email_req.body, email_req.provider
+            )
+            
+            if success:
+                total_sent += 1
+                results.append(SendEmailResponse(
+                    success=True,
+                    message="Email sent successfully",
+                    provider_used=email_req.provider if email_req.provider != "auto" else None
+                ))
+            else:
+                total_failed += 1
+                results.append(SendEmailResponse(
+                    success=False,
+                    message="Failed to send email",
+                    provider_used=None
+                ))
+                
+        except Exception as e:
+            total_failed += 1
+            results.append(SendEmailResponse(
+                success=False,
+                message=str(e),
+                provider_used=None
+            ))
+    
+    return SendBatchEmailsResponse(
+        total_sent=total_sent,
+        total_failed=total_failed,
+        results=results
+    )
+
+
+from .models import BulkAutomationRequest, BulkAutomationResponse
+
+@app.post("/bulk_automation", response_model=BulkAutomationResponse)
+async def bulk_automation(request: BulkAutomationRequest) -> BulkAutomationResponse:
+    """Complete automation: generate emails for all prospects and optionally send them."""
+    results = []
+    total_generated = 0
+    emails_prepared = []  # tuples of (to_email, subject, body)
+
+    def fill_signature(text: str) -> str:
+        if not text:
+            return text
+        out = text
+        if request.your_name:
+            out = out.replace("[Your Name]", request.your_name)
+        if request.company_name:
+            out = out.replace("[Your Company]", request.company_name)
+        if request.your_role:
+            out = out.replace("[Your Position]", request.your_role)
+        if request.your_contact:
+            out = out.replace("[Your Contact Information]", request.your_contact)
+        return out
+
+    def replace_recipient_placeholders(text: str, prospect) -> str:
+        if not text:
+            return text
+        out = text
+        name = getattr(prospect, "name", None) or ""
+        company = getattr(prospect, "company", None) or ""
+        for token in ["[Recipient's Name]", "[Recipient Name]", "<Recipient's Name>"]:
+            out = out.replace(token, name)
+        for token in ["[Company Name]", "[Company]", "<Company Name>"]:
+            out = out.replace(token, company)
+        return out
+
+    # Step 1: Generate emails for all prospects
+    for i, prospect in enumerate(request.prospects):
+        try:
+            # Add delay between generations to respect rate limits
+            if i > 0:
+                await asyncio.sleep(1)
+
+            # Create individual request
+            individual_req = GenerationRequest(
+                profile=prospect,
+                links=request.research_links,
+                tone=request.tone,
+                call_to_action=request.call_to_action,
+                num_variants=1,
+                include_critic=request.include_critic,
+            )
+
+            result = await generate_emails(individual_req)
+            results.append(result)
+            total_generated += 1
+
+            if result.variants:
+                to_email = getattr(prospect, "email", None) or ""
+                subject = replace_recipient_placeholders(result.variants[0].subject, prospect)
+                body = replace_recipient_placeholders(fill_signature(result.variants[0].body), prospect)
+                emails_prepared.append((to_email, subject, body))
+
+        except Exception as e:
+            print(f"Error generating email for prospect {i+1}: {e}")
+
+    # Step 2: Send emails if requested
+    send_results = None
+    total_sent = 0
+
+    if request.auto_send and emails_prepared:
+        try:
+            email_requests = [
+                SendEmailRequest(
+                    to_email=to,
+                    subject=subj,
+                    body=body,
+                    provider=(request.email_provider or "auto"),
+                )
+                for (to, subj, body) in emails_prepared if to
+            ]
+
+            if email_requests:
+                send_response = await send_batch_emails(
+                    SendBatchEmailsRequest(
+                        emails=email_requests,
+                        delay_seconds=request.delay_seconds,
+                    )
+                )
+                send_results = send_response.model_dump()
+                total_sent = send_response.total_sent
+        except Exception as e:
+            print(f"Error sending emails: {e}")
+
+    success_rate = (total_sent / total_generated * 100) if total_generated > 0 else 0
+
+    return BulkAutomationResponse(
+        total_prospects=len(request.prospects),
+        emails_generated=total_generated,
+        emails_sent=total_sent,
+        success_rate=success_rate,
+        results=results,
+        send_results=send_results,
+    )
