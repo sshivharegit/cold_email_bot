@@ -8,7 +8,7 @@ from agents.pipeline import generate_emails
 
 
 def parse_args() -> argparse.Namespace:
-    p = argparse.ArgumentParser(description="Cold Email Bot CLI")
+    p = argparse.ArgumentParser(description="IceBreaker AI CLI")
     p.add_argument("--name", type=str, default=None)
     p.add_argument("--role", type=str, default=None)
     p.add_argument("--company", type=str, default=None)

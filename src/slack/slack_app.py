@@ -7,7 +7,7 @@ app = App(token=SLACK_BOT_TOKEN, signing_secret=SLACK_SIGNING_SECRET)
 
 @app.event('app_mention')
 def handle_mention(body, say):
-    say('Cold Email Bot here! Use the API or CLI to generate emails. Slack integration coming soon.')
+    say('IceBreaker AI here! Use the API or CLI to generate emails. Slack integration coming soon.')
 
 
 if __name__ == '__main__':
