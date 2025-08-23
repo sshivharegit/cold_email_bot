@@ -10,10 +10,10 @@ from .agents.pipeline import generate_emails
 
 from pathlib import Path
 PROJECT_ROOT = Path(__file__).resolve().parent
-FRONTEND_DIR = PROJECT_ROOT / "frontend"
+FRONTEND_DIR = PROJECT_ROOT / "front-end"
 DIST_DIR = FRONTEND_DIR / "dist"
 
-app = FastAPI(title="Cold Email Bot", version="0.1.0")
+app = FastAPI(title="IceBreaker AI", version="0.1.0")
 
 app.add_middleware(
     CORSMiddleware,
@@ -72,36 +72,42 @@ import asyncio
 
 @app.post("/batch_generate_emails", response_model=BatchEmailResponse)
 async def batch_generate_emails(request: BatchEmailRequest) -> BatchEmailResponse:
-    results = []
-    errors = []
-    
-    for i, profile in enumerate(request.profiles):
-        try:
-            # Add delay between calls to respect rate limits
-            if i > 0:
-                await asyncio.sleep(request.delay_seconds)
-            
-            # Create individual request
-            individual_req = GenerationRequest(
-                profile=profile,
-                links=request.links,
-                tone=request.tone,
-                length=request.length,
-                call_to_action=request.call_to_action,
-                num_variants=request.num_variants,
-                include_critic=request.include_critic,
-            )
-            
-            result = await generate_emails(individual_req)
-            results.append(result)
-            
-        except Exception as e:
-            errors.append(f"Profile {i+1} ({profile.company or profile.name or 'Unknown'}): {str(e)}")
-    
+    results: list[GenerationResponse] = []
+    errors: list[str] = []
+
+    sem = asyncio.Semaphore(max(1, request.max_concurrency))
+
+    async def worker(idx: int, profile):
+        nonlocal results, errors
+        async with sem:
+            try:
+                individual_req = GenerationRequest(
+                    profile=profile,
+                    links=request.links,
+                    tone=request.tone,
+                    length=request.length,
+                    call_to_action=request.call_to_action,
+                    num_variants=request.num_variants,
+                    include_critic=request.include_critic,
+                )
+                res = await generate_emails(individual_req)
+                return (idx, res, None)
+            except Exception as e:
+                return (idx, None, f"Profile {idx+1} ({getattr(profile, 'company', None) or getattr(profile, 'name', None) or 'Unknown'}): {str(e)}")
+
+    tasks = [worker(i, p) for i, p in enumerate(request.profiles)]
+    gathered = await asyncio.gather(*tasks)
+    # preserve input order
+    for idx, res, err in sorted(gathered, key=lambda x: x[0]):
+        if res is not None:
+            results.append(res)
+        if err is not None:
+            errors.append(err)
+
     return BatchEmailResponse(
         results=results,
         total_processed=len(results),
-        errors=errors
+        errors=errors,
     )
 
 
@@ -112,7 +118,7 @@ from .utils.email_sender import email_sender
 async def send_email(request: SendEmailRequest) -> SendEmailResponse:
     try:
         success = await email_sender.send_email(
-            request.to_email, request.subject, request.body, request.provider
+            request.to_email, request.subject, request.body, request.provider, request.html_body
         )
         return SendEmailResponse(
             success=success,
@@ -140,7 +146,7 @@ async def send_batch_emails(request: SendBatchEmailsRequest) -> SendBatchEmailsR
                 await asyncio.sleep(request.delay_seconds)
             
             success = await email_sender.send_email(
-                email_req.to_email, email_req.subject, email_req.body, email_req.provider
+                email_req.to_email, email_req.subject, email_req.body, email_req.provider, getattr(email_req, "html_body", None)
             )
             
             if success:
@@ -208,35 +214,42 @@ async def bulk_automation(request: BulkAutomationRequest) -> BulkAutomationRespo
             out = out.replace(token, company)
         return out
 
-    # Step 1: Generate emails for all prospects
-    for i, prospect in enumerate(request.prospects):
-        try:
-            # Add delay between generations to respect rate limits
-            if i > 0:
-                await asyncio.sleep(1)
+    # Step 1: Generate emails for all prospects (parallel with concurrency cap)
+    sem = asyncio.Semaphore(max(1, request.max_concurrency))
 
-            # Create individual request
-            individual_req = GenerationRequest(
-                profile=prospect,
-                links=request.research_links,
-                tone=request.tone,
-                call_to_action=request.call_to_action,
-                num_variants=1,
-                include_critic=request.include_critic,
-            )
+    async def gen_worker(i: int, prospect):
+        async with sem:
+            try:
+                individual_req = GenerationRequest(
+                    profile=prospect,
+                    links=request.research_links,
+                    tone=request.tone,
+                    call_to_action=request.call_to_action,
+                    num_variants=1,
+                    include_critic=request.include_critic,
+                )
+                result = await generate_emails(individual_req)
+                return (i, result, None)
+            except Exception as e:
+                return (i, None, e)
 
-            result = await generate_emails(individual_req)
-            results.append(result)
-            total_generated += 1
+    gen_tasks = [gen_worker(i, p) for i, p in enumerate(request.prospects)]
+    gen_results = await asyncio.gather(*gen_tasks)
 
-            if result.variants:
-                to_email = getattr(prospect, "email", None) or ""
-                subject = replace_recipient_placeholders(result.variants[0].subject, prospect)
-                body = replace_recipient_placeholders(fill_signature(result.variants[0].body), prospect)
-                emails_prepared.append((to_email, subject, body))
-
-        except Exception as e:
-            print(f"Error generating email for prospect {i+1}: {e}")
+    for i, result, err in sorted(gen_results, key=lambda x: x[0]):
+        if err is not None:
+            print(f"Error generating email for prospect {i+1}: {err}")
+            continue
+        if result is None:
+            continue
+        results.append(result)
+        total_generated += 1
+        prospect = request.prospects[i]
+        if result.variants:
+            to_email = getattr(prospect, "email", None) or ""
+            subject = replace_recipient_placeholders(result.variants[0].subject, prospect)
+            body = replace_recipient_placeholders(fill_signature(result.variants[0].body), prospect)
+            emails_prepared.append((to_email, subject, body))
 
     # Step 2: Send emails if requested
     send_results = None

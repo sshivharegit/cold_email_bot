@@ -1,4 +1,4 @@
-# Cold Email Bot (Agentic AI)
+# IceBreaker AI (Agentic AI)
 
 Agentic pipeline: Research → Writer → Critic. Exposes FastAPI and a CLI. Slack scaffold included.
 
@@ -21,14 +21,14 @@ PYTHONPATH=src uvicorn src.app:app --reload --port 8000
 
 ## Frontend (UI)
 
-The FastAPI app serves the built UI from `src/frontend/dist/` at `/static` and `index.html` at `/`.
+The FastAPI app serves the built UI from `src/front-end/dist/` at `/static` and `index.html` at `/`.
 
 Build the UI once (or after UI changes):
 
 ```bash
-cd src/frontend/react-app
+cd src/front-end
 npm install   # first time only
-npm run build # outputs to ../dist
+npm run build # outputs to ./dist
 ```
 
 Visit the app at:

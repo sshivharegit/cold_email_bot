@@ -55,6 +55,7 @@ class BatchEmailRequest(BaseModel):
     num_variants: int = Field(1, ge=1, le=3)
     include_critic: bool = Field(False)
     delay_seconds: int = Field(2, ge=1, le=10, description="Delay between API calls")
+    max_concurrency: int = Field(3, ge=1, le=10, description="Max parallel generations")
 
 
 class BatchEmailResponse(BaseModel):
@@ -68,6 +69,7 @@ class SendEmailRequest(BaseModel):
     subject: str = Field(..., description="Email subject")
     body: str = Field(..., description="Email body")
     provider: Optional[str] = Field("auto", description="Email provider: sendgrid, mailgun, smtp, or auto")
+    html_body: Optional[str] = Field(None, description="Optional HTML body; if provided, email will be sent as multipart/alternative")
 
 
 class SendEmailResponse(BaseModel):
@@ -102,6 +104,7 @@ class BulkAutomationRequest(BaseModel):
     auto_send: bool = Field(False, description="Automatically send emails after generation")
     email_provider: Optional[str] = Field("auto", description="sendgrid, mailgun, smtp, or auto")
     delay_seconds: int = Field(2, ge=1, le=10, description="Delay between sends")
+    max_concurrency: int = Field(3, ge=1, le=10, description="Max parallel generations")
 
 
 class BulkAutomationResponse(BaseModel):

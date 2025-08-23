@@ -1,5 +1,6 @@
 from __future__ import annotations
 from typing import List, Optional
+import asyncio
 
 from ..models import ClientProfile, EmailVariant
 from ..utils.llm import llm_chat, llm_chat_with_fallback
@@ -102,8 +103,9 @@ async def run_writer_agent(
     while len(used_frameworks) < num_variants:
         used_frameworks.append(FRAMEWORKS[len(used_frameworks) % len(FRAMEWORKS)][0])
 
-    for fw in used_frameworks[:num_variants]:
-        variants.append(
-            await write_variant(profile, research_summary, fw, tone, length, cta)
-        )
-    return variants
+    tasks = [
+        write_variant(profile, research_summary, fw, tone, length, cta)
+        for fw in used_frameworks[:num_variants]
+    ]
+    variants = await asyncio.gather(*tasks)
+    return list(variants)
