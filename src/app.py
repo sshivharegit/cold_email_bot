@@ -12,6 +12,8 @@ from pathlib import Path
 PROJECT_ROOT = Path(__file__).resolve().parent
 FRONTEND_DIR = PROJECT_ROOT / "front-end"
 DIST_DIR = FRONTEND_DIR / "dist"
+ENV_FILE = PROJECT_ROOT.parent / ".env"
+ENV_EXAMPLE_FILE = PROJECT_ROOT.parent / ".env.example"
 
 app = FastAPI(title="IceBreaker AI", version="0.1.0")
 
@@ -46,17 +48,7 @@ except Exception:
     pass
 
 
-from .models import EmailVariant
-
-@app.get("/demo_email", response_model=GenerationResponse)
-async def demo_email():
-    demo = GenerationResponse(
-        research_summary="Company: DemoCo\nIndustry: SaaS\nContact: Alex (CTO)\nYour value proposition: Cut cloud costs by 30%",
-        variants=[
-            EmailVariant(subject="Quick idea for DemoCo", body="Hi Alex,\n\nNoticed DemoCo is scaling rapidly. We help teams cut cloud costs by 30% without performance hits. If worthwhile, happy to share a 10-min teardown on savings we found for similar stacks.\n\nWorth a quick chat?\n\nBest,\nYou", framework="AIDA"),
-        ],
-    )
-    return demo
+ 
 
 
 @app.get("/")
@@ -118,7 +110,12 @@ from .utils.email_sender import email_sender
 async def send_email(request: SendEmailRequest) -> SendEmailResponse:
     try:
         success = await email_sender.send_email(
-            request.to_email, request.subject, request.body, request.provider, request.html_body
+            request.to_email,
+            request.subject,
+            request.body,
+            request.provider,
+            request.html_body,
+            (request.provider_config.model_dump() if getattr(request, "provider_config", None) else None),
         )
         return SendEmailResponse(
             success=success,
@@ -146,7 +143,12 @@ async def send_batch_emails(request: SendBatchEmailsRequest) -> SendBatchEmailsR
                 await asyncio.sleep(request.delay_seconds)
             
             success = await email_sender.send_email(
-                email_req.to_email, email_req.subject, email_req.body, email_req.provider, getattr(email_req, "html_body", None)
+                email_req.to_email,
+                email_req.subject,
+                email_req.body,
+                email_req.provider,
+                getattr(email_req, "html_body", None),
+                (email_req.provider_config.model_dump() if getattr(email_req, "provider_config", None) else None),
             )
             
             if success:
@@ -289,3 +291,102 @@ async def bulk_automation(request: BulkAutomationRequest) -> BulkAutomationRespo
         results=results,
         send_results=send_results,
     )
+
+# ----- Settings: Environment Variables -----
+from typing import Dict, Any
+
+def _read_env_example_keys() -> list[str]:
+    keys: list[str] = []
+    try:
+        if ENV_EXAMPLE_FILE.exists():
+            for line in ENV_EXAMPLE_FILE.read_text().splitlines():
+                line = line.strip()
+                if not line or line.startswith('#'):
+                    continue
+                if '=' in line:
+                    k = line.split('=', 1)[0].strip()
+                    if k and k not in keys:
+                        keys.append(k)
+    except Exception:
+        pass
+    return keys
+
+def _read_env_file() -> Dict[str, str]:
+    data: Dict[str, str] = {}
+    try:
+        if ENV_FILE.exists():
+            for raw in ENV_FILE.read_text().splitlines():
+                line = raw.strip()
+                if not line or line.startswith('#'):
+                    continue
+                if '=' in line:
+                    k, v = line.split('=', 1)
+                    data[k.strip()] = v.strip()
+    except Exception:
+        pass
+    return data
+
+@app.get("/env_vars")
+async def get_env_vars() -> Dict[str, Any]:
+    """Return env variables derived from .env.example and current .env values."""
+    example_keys = _read_env_example_keys()
+    current = _read_env_file()
+    vars_out = []
+    for k in example_keys:
+        vars_out.append({
+            "key": k,
+            "value": current.get(k, ""),
+        })
+    # Include any extra keys present only in .env
+    for k, v in current.items():
+        if k not in example_keys:
+            vars_out.append({"key": k, "value": v})
+    return {"vars": vars_out}
+
+@app.post("/env_vars")
+async def save_env_vars(payload: Dict[str, Dict[str, str]]) -> Dict[str, Any]:
+    """Save/merge provided env vars into .env. Payload: {"updates": {KEY: VALUE}}"""
+    updates = payload.get("updates") or {}
+    if not isinstance(updates, dict):
+        raise HTTPException(status_code=400, detail="Invalid payload: 'updates' must be an object")
+
+    existing = _read_env_file()
+    # Merge updates
+    for k, v in updates.items():
+        existing[str(k)] = "" if v is None else str(v)
+
+    # Write back. Keep example key order first, then remaining.
+    ordered_keys = _read_env_example_keys()
+    remaining = [k for k in existing.keys() if k not in ordered_keys]
+    lines: list[str] = []
+    if ENV_EXAMPLE_FILE.exists():
+        # Preserve comments and blank lines for keys we know; write values where possible
+        for raw in ENV_EXAMPLE_FILE.read_text().splitlines():
+            if not raw.strip() or raw.strip().startswith('#'):
+                lines.append(raw)
+                continue
+            if '=' in raw:
+                k = raw.split('=', 1)[0].strip()
+                if k in existing:
+                    lines.append(f"{k}={existing.get(k, '')}")
+                else:
+                    lines.append(raw)
+            else:
+                lines.append(raw)
+    else:
+        for k in ordered_keys:
+            lines.append(f"{k}={existing.get(k, '')}")
+
+    if remaining:
+        if lines and lines[-1].strip() != "":
+            lines.append("")
+        lines.append("# Additional variables")
+        for k in remaining:
+            lines.append(f"{k}={existing.get(k, '')}")
+
+    try:
+        ENV_FILE.write_text("\n".join(lines) + "\n")
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Failed to write .env: {e}")
+
+    return {"saved": list(updates.keys()), "env_path": str(ENV_FILE)}

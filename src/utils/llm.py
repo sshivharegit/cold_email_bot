@@ -1,14 +1,7 @@
 from __future__ import annotations
 from typing import Optional, List
 from litellm import completion
-from ..config import (
-    MODEL,
-    OPENROUTER_API_KEY,
-    GROQ_API_KEY,
-    OPENAI_API_KEY,
-    ANTHROPIC_API_KEY,
-    GEMINI_API_KEY,
-)
+from ..config import MODEL
 
 
 async def llm_chat(
@@ -42,38 +35,13 @@ async def llm_chat_with_fallback(
 ) -> str:
     """Try primary model, fallback to others if rate limited/quota exceeded."""
     if fallback_models is None:
-        # Build a smart fallback list based on which providers are configured
-        fallback_models = []
-        # Prefer staying within the same family as the selected model
-        # Then add other configured providers.
-        try:
-            selected = (primary_model or MODEL).lower()
-        except Exception:
-            selected = ""
-
-        # OpenRouter (supports many backends via one key)
-        if OPENROUTER_API_KEY:
-            # Choose a broadly available OpenRouter route model
-            # You may change this to your preferred OpenRouter route.
-            fallback_models.append("openrouter/anthropic/claude-3.5-sonnet")
-            fallback_models.append("openrouter/openai/gpt-4o-mini")
-
-        # GROQ
-        if GROQ_API_KEY:
-            fallback_models.append("groq/llama3-8b-8192")
-            fallback_models.append("groq/llama3-70b-8192")
-
-        # OpenAI
-        if OPENAI_API_KEY:
-            fallback_models.append("gpt-4o-mini")
-
-        # Anthropic
-        if ANTHROPIC_API_KEY:
-            fallback_models.append("claude-3-5-sonnet-20241022")
-
-        # Gemini
-        if GEMINI_API_KEY:
-            fallback_models.append("gemini/gemini-1.5-flash")
+        # Static, sensible defaults; actual availability depends on env keys.
+        fallback_models = [
+            "groq/llama3-8b-8192",
+            "gpt-4o-mini",
+            "claude-3-5-sonnet-20241022",
+            "gemini/gemini-1.5-flash",
+        ]
 
     models_to_try = [primary_model or MODEL] + fallback_models
     

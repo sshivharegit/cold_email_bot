@@ -1,6 +1,6 @@
 # IceBreaker AI (Agentic AI)
 
-Agentic pipeline: Research → Writer → Critic. Exposes FastAPI and a CLI. Slack scaffold included.
+Agentic pipeline: Research → Writer → Critic. Exposes a FastAPI backend and a React frontend.
 
 ## Setup
 
@@ -9,14 +9,21 @@ python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
 cp .env.example .env
-# set MODEL and an API key supported by litellm (e.g., OPENAI_API_KEY)
+# Set minimal env:
+#   LLM_API_KEY=<your key>
+#   MODEL=groq/llama3-8b-8192   # or any LiteLLM-supported model
+#   (optional) configure one email provider block below in .env
 ```
 
 ## Run API
 
 ```bash
-PYTHONPATH=src uvicorn src.app:app --reload --port 8000
-# then open http://localhost:8000/docs
+# Build UI first (one-time or after UI changes)
+cd src/front-end && npm install && npm run build && cd -
+
+# Start backend
+PYTHONPATH=src uvicorn src.app:app --port 8000
+# Open http://localhost:8000/ (UI) or http://localhost:8000/docs (API)
 ```
 
 ## Frontend (UI)
@@ -68,7 +75,7 @@ Under “⚙️ Advanced Options” you can configure:
 - Research Links: one or more URLs (comma/space/newline separated)
 - Include Critic: enable a second-pass critique to refine outputs
 - Variants: number of variants to generate
-- Email Provider: auto, gmail, outlook, smtp (used for sending)
+- Email Provider: auto, sendgrid, mailgun, smtp
 - Delay Between Sends: throttle sending to respect rate limits
 
 These options are sent to the API for previews and automation.
@@ -95,14 +102,9 @@ Then use “Send” per preview or “Send All” in the Batch view. The app wil
 - SMTP auth errors: verify `.env` values and that your provider allows SMTP/app passwords.
 
 
-## Slack (to-do later)
-Configure `SLACK_BOT_TOKEN` and `SLACK_SIGNING_SECRET` then run:
-
-```bash
-PYTHONPATH=src python src/slack/slack_app.py
-```
+ 
 
 ## Notes
 - Provide valid URLs you are allowed to fetch.
-- Ensure `MODEL` and provider API keys are set in `.env`.
+- Ensure `LLM_API_KEY`, `MODEL`, and your chosen email provider variables are set in `.env`.
 

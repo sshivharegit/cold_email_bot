@@ -40,14 +40,14 @@ export const ActionButtons: React.FC<ActionButtonsProps> = ({
   ];
 
   return (
-    <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
+    <div className="bg-white dark:bg-gray-900 rounded-xl shadow-sm border border-gray-200 dark:border-gray-800 p-6">
       <div className="flex items-center space-x-3 mb-6">
-        <div className="flex items-center justify-center w-10 h-10 bg-orange-100 rounded-lg">
+        <div className="flex items-center justify-center w-10 h-10 bg-orange-100 dark:bg-orange-900/40 rounded-lg">
           <Play className="w-5 h-5 text-orange-600" />
         </div>
         <div>
-          <h2 className="text-lg font-semibold text-gray-900">Choose Action</h2>
-          <p className="text-sm text-gray-500">Select what you'd like to do with your prospects</p>
+          <h2 className="text-lg font-semibold text-gray-900 dark:text-gray-100">Choose Action</h2>
+          <p className="text-sm text-gray-500 dark:text-gray-400">Select what you'd like to do with your prospects</p>
         </div>
       </div>
 
@@ -64,7 +64,7 @@ export const ActionButtons: React.FC<ActionButtonsProps> = ({
               className={`p-6 rounded-xl text-left transition-all duration-200 transform hover:scale-105 disabled:opacity-50 disabled:cursor-not-allowed disabled:transform-none ${
                 hasProspects && !isProcessing
                   ? `${action.color} text-white shadow-lg hover:shadow-xl`
-                  : 'bg-gray-100 text-gray-400 border-2 border-dashed border-gray-300'
+                  : 'bg-gray-100 dark:bg-gray-800 text-gray-400 dark:text-gray-500 border-2 border-dashed border-gray-300 dark:border-gray-700'
               }`}
             >
               <div className="flex items-center space-x-3 mb-3">
@@ -76,7 +76,7 @@ export const ActionButtons: React.FC<ActionButtonsProps> = ({
                 <h3 className="font-semibold">{action.label}</h3>
               </div>
               <p className={`text-sm ${
-                hasProspects && !isProcessing ? 'text-white/90' : 'text-gray-500'
+                hasProspects && !isProcessing ? 'text-white/90' : 'text-gray-500 dark:text-gray-400'
               }`}>
                 {isCurrentlyProcessing ? 'Processing...' : action.description}
               </p>
@@ -86,8 +86,8 @@ export const ActionButtons: React.FC<ActionButtonsProps> = ({
       </div>
 
       {!hasProspects && (
-        <div className="mt-4 p-4 bg-amber-50 border border-amber-200 rounded-lg">
-          <p className="text-sm text-amber-800">
+        <div className="mt-4 p-4 bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded-lg">
+          <p className="text-sm text-amber-800 dark:text-amber-400">
             Please upload a CSV file with prospects before choosing an action.
           </p>
         </div>

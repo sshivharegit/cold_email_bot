@@ -56,6 +56,10 @@ async def run_research_agent(profile: ClientProfile, links: List[str]) -> str:
             bits.append(f"Your value proposition: {profile.value_proposition}")
         if profile.pain_points:
             bits.append("Target pains: " + ", ".join(profile.pain_points))
+        # Surface extra context so the writer can weave it into the email
+        extra_ctx = getattr(profile, "context", None)
+        if extra_ctx:
+            bits.append(f"Extra context: {extra_ctx}")
         return "\n".join(bits) or "No research links provided."
 
     texts = await fetch_and_extract([str(u) for u in links])

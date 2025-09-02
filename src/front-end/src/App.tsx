@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react';
+import { Loader2, CheckCircle } from 'lucide-react';
 import { Header } from './components/Header';
 import { UserDetailsForm } from './components/UserDetailsForm';
 import { CSVUpload } from './components/CSVUpload';
 import { ActionButtons } from './components/ActionButtons';
 import { BatchView } from './components/BatchView';
 import { Sidebar } from './components/Sidebar';
+import { SettingsPanel } from './components/SettingsPanel';
 import { SingleProspectForm } from './components/SingleProspectForm';
 import { VariantPicker } from './components/VariantPicker';
 import { UserDetails, Prospect, GeneratedEmail, ActionType } from './types';
@@ -30,13 +32,26 @@ function App() {
   const [batchKeptIdx, setBatchKeptIdx] = useState<number[]>([]);
   const [isProcessing, setIsProcessing] = useState(false);
   const [processingAction, setProcessingAction] = useState<ActionType>();
-  const [mode, setMode] = useState<'home'|'single'|'batch'>('home');
+  const [mode, setMode] = useState<'home'|'single'|'batch'|'settings'>('home');
   const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(false);
+  // Theme: 'light' | 'dark' | 'system' with persistence
+  const [theme, setTheme] = useState<'light' | 'dark' | 'system'>('system');
+  // Background: 'none' | 'grid' | 'gradient' | 'img1' | 'img2'
+  const [background, setBackground] = useState<string>('none');
+  // Sending state for batch
+  const [isSending, setIsSending] = useState<boolean>(false);
+  const [lastSendResult, setLastSendResult] = useState<{ sent: number; failed: number } | null>(null);
+
+  // Email sending settings (provider + optional config)
+  const [emailProvider, setEmailProvider] = useState<'auto' | 'smtp' | 'sendgrid' | 'mailgun'>('auto');
+  const [emailProviderConfig, setEmailProviderConfig] = useState<{[k: string]: any}>({});
 
   // Single mode state
   const [singleProspect, setSingleProspect] = useState<Prospect>({ id: 'single-1', name: '', email: '', company: '', position: '' });
   const [singleVariants, setSingleVariants] = useState<{subject: string; body: string;}[]>([]);
   const [singleSelected, setSingleSelected] = useState<number | null>(null);
+  const [isSendingSingle, setIsSendingSingle] = useState<boolean>(false);
+  const [singleSent, setSingleSent] = useState<boolean>(false);
 
   const isFormValid = Boolean(
     userDetails.name && userDetails.company && userDetails.position &&
@@ -50,6 +65,14 @@ function App() {
       if (saved) {
         setUserDetails(JSON.parse(saved));
       }
+      const prov = localStorage.getItem('icebreaker_email_provider');
+      if (prov === 'auto' || prov === 'smtp' || prov === 'sendgrid' || prov === 'mailgun') {
+        setEmailProvider(prov);
+      }
+      const pCfg = localStorage.getItem('icebreaker_email_provider_config');
+      if (pCfg) {
+        setEmailProviderConfig(JSON.parse(pCfg));
+      }
     } catch {
       // ignore
     }
@@ -62,6 +85,78 @@ function App() {
       // ignore
     }
   }, [userDetails]);
+
+  // Persist email settings
+  useEffect(() => {
+    try { localStorage.setItem('icebreaker_email_provider', emailProvider); } catch {}
+  }, [emailProvider]);
+  useEffect(() => {
+    try { localStorage.setItem('icebreaker_email_provider_config', JSON.stringify(emailProviderConfig || {})); } catch {}
+  }, [emailProviderConfig]);
+
+  // Init theme from localStorage
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem('icebreaker_theme');
+      if (saved === 'light' || saved === 'dark' || saved === 'system') {
+        setTheme(saved);
+      }
+    } catch {}
+  }, []);
+
+  // Init background from localStorage
+  useEffect(() => {
+    try {
+      const bg = localStorage.getItem('icebreaker_background');
+      if (bg) setBackground(bg);
+    } catch {}
+  }, []);
+
+  // Apply theme and listen to system changes when in 'system'
+  useEffect(() => {
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    const apply = (isDark: boolean) => {
+      document.documentElement.classList.toggle('dark', isDark);
+    };
+    const compute = () => theme === 'dark' || (theme === 'system' && mq.matches);
+    apply(compute());
+    try { localStorage.setItem('icebreaker_theme', theme); } catch {}
+    const onChange = (e: MediaQueryListEvent) => {
+      if (theme === 'system') apply(e.matches);
+    };
+    mq.addEventListener?.('change', onChange);
+    return () => mq.removeEventListener?.('change', onChange);
+  }, [theme]);
+
+  // Persist background selection
+  useEffect(() => {
+    try { localStorage.setItem('icebreaker_background', background); } catch {}
+  }, [background]);
+
+  const getBackgroundStyle = (): React.CSSProperties | undefined => {
+    switch (background) {
+      case 'grid':
+        return {
+          backgroundImage:
+            'linear-gradient(0deg,transparent 24%,rgba(0,0,0,0.04) 25%,rgba(0,0,0,0.04) 26%,transparent 27%,transparent 74%,rgba(0,0,0,0.04) 75%,rgba(0,0,0,0.04) 76%,transparent 77%),linear-gradient(90deg,transparent 24%,rgba(0,0,0,0.04) 25%,rgba(0,0,0,0.04) 26%,transparent 27%,transparent 74%,rgba(0,0,0,0.04) 75%,rgba(0,0,0,0.04) 76%,transparent 77%)',
+          backgroundSize: '20px 20px',
+          backgroundColor: 'var(--tw-prose-bg, white)'
+        };
+      case 'gradient':
+        return { background: 'linear-gradient(135deg,#dbeafe,#f5f3ff)' };
+      case 'img1':
+        return { backgroundImage: 'url(https://images.unsplash.com/photo-1501785888041-af3ef285b470?q=80&w=1600&auto=format&fit=crop)', backgroundSize: 'cover', backgroundPosition: 'center' };
+      case 'img2':
+        return { backgroundImage: 'url(https://images.unsplash.com/photo-1526318472351-c75fcf070305?q=80&w=1600&auto=format&fit=crop)', backgroundSize: 'cover', backgroundPosition: 'center' };
+      default:
+        return undefined;
+    }
+  };
+
+  // Update a single variant in-place when user edits in VariantPicker
+  const handleUpdateSingleVariant = (index: number, updated: { subject: string; body: string }) => {
+    setSingleVariants(prev => prev.map((v, i) => (i === index ? { subject: updated.subject, body: updated.body } : v)));
+  };
 
   const buildSignature = (u: UserDetails) => {
     const lines = [
@@ -150,17 +245,17 @@ function App() {
     const contact = escapeHtml([u.email, u.phone].filter(Boolean).join(' | '));
     const companyUrl = u.companyUrl ? escapeHtml(u.companyUrl) : '';
     const logoUrl = u.logoUrl ? escapeHtml(u.logoUrl) : '';
-    const companyLink = companyUrl ? `<div style="margin-top:4px"><a href="${companyUrl}" style="color:#2563eb;text-decoration:none">${companyUrl}</a></div>` : '';
+    const companyLink = companyUrl ? `<div style="margin-top:4px"><a href="${companyUrl}" style="text-decoration:underline; color:inherit">${companyUrl}</a></div>` : '';
     const logoImg = logoUrl ? `<img src="${logoUrl}" alt="${escapeHtml(u.company || 'Logo')}" style="max-height:40px; display:block;" />` : '';
     return `
       <table cellpadding="0" cellspacing="0" role="presentation" style="margin-top:16px">
         <tr>
           ${logoImg ? `<td style="padding-right:12px; vertical-align:top">${logoImg}</td>` : ''}
-          <td style="font-family:Arial,Helvetica,sans-serif; font-size:14px; color:#111827">
-            <div style="margin-top:8px; color:#374151">Best regards,</div>
-            <div style="font-weight:600; margin-top:6px; color:#111827">${name}</div>
-            ${roleCompany ? `<div style="color:#374151">${roleCompany}</div>` : ''}
-            ${contact ? `<div style="color:#374151">${contact}</div>` : ''}
+          <td style="font-family:Arial,Helvetica,sans-serif; font-size:14px; color:inherit">
+            <div style="margin-top:8px; color:inherit">Best regards,</div>
+            <div style="font-weight:600; margin-top:6px; color:inherit">${name}</div>
+            ${roleCompany ? `<div style="color:inherit">${roleCompany}</div>` : ''}
+            ${contact ? `<div style="color:inherit">${contact}</div>` : ''}
             ${companyLink}
           </td>
         </tr>
@@ -178,7 +273,7 @@ function App() {
 
   const buildHtmlEmail = (bodyText: string, u: UserDetails) => {
     const safeBody = escapeHtml(bodyText).replace(/\n/g, '<br>');
-    return `<div style="font-family:Arial,Helvetica,sans-serif; font-size:14px; color:#111827; line-height:1.5">${safeBody}${buildHtmlSignature(u)}</div>`;
+    return `<div style="font-family:Arial,Helvetica,sans-serif; font-size:14px; color:inherit; line-height:1.5">${safeBody}${buildHtmlSignature(u)}</div>`;
   };
 
   const generateSingleVariants = async () => {
@@ -214,21 +309,27 @@ function App() {
     if (!v) return;
     const content = `${v.body}${buildSignature(userDetails)}`;
     const html = buildHtmlEmail(stripTextSignature(userDetails, content), userDetails);
+    setIsSendingSingle(true);
+    setSingleSent(false);
     try {
       await sendBatchEmailsAPI({
         emails: [{
           to_email: singleProspect.email,
           subject: v.subject || 'Subject',
           body: content,
-          provider: 'auto',
+          provider: emailProvider,
           html_body: html,
+          provider_config: emailProvider === 'auto' ? (emailProviderConfig || undefined) : (emailProviderConfig || undefined),
         }],
         delay_seconds: 1,
       });
-      alert('Email sent');
+      setSingleSent(true);
     } catch (e) {
       console.error(e);
-      alert('Failed to send');
+      setSingleSent(false);
+    }
+    finally {
+      setIsSendingSingle(false);
     }
   };
 
@@ -284,12 +385,11 @@ function App() {
               })),
               links: [],
               tone: userDetails.tone,
-              length: undefined,
               call_to_action: userDetails.callToAction,
               num_variants: 3,
               include_critic: false,
               delay_seconds: 1,
-              max_concurrency: 5,
+              max_concurrency: 10,
             });
             // Store all variants and initialize selection to 0
             const allVars = resp.results.map(r => (r.variants || []).map(v => ({ subject: v.subject, body: sanitizeLLMSignature(v.body) })));
@@ -324,12 +424,11 @@ function App() {
               })),
               links: [],
               tone: userDetails.tone,
-              length: undefined,
               call_to_action: userDetails.callToAction,
               num_variants: 3,
               include_critic: false,
               delay_seconds: 1,
-              max_concurrency: 5,
+              max_concurrency: 10,
             });
             // Same as preview-all, but logically for automation step: keep variants and selection
             const allVars = resp.results.map(r => (r.variants || []).map(v => ({ subject: v.subject, body: sanitizeLLMSignature(v.body) })));
@@ -359,6 +458,8 @@ function App() {
   };
 
   const handleSendAll = async () => {
+    setIsSending(true);
+    setLastSendResult(null);
     try {
       const payload = {
         emails: generatedEmails
@@ -367,16 +468,20 @@ function App() {
             to_email: e.prospect.email,
             subject: e.subject,
             body: e.content,
-            provider: 'auto' as const,
+            provider: emailProvider,
             html_body: e.html || buildHtmlEmail(stripTextSignature(userDetails, e.content), userDetails),
+            provider_config: (emailProviderConfig || undefined),
           })),
         delay_seconds: 1,
       };
       const res = await sendBatchEmailsAPI(payload);
-      alert(`Sent: ${res.total_sent}, Failed: ${res.total_failed}`);
+      setLastSendResult({ sent: res.total_sent, failed: res.total_failed });
     } catch (err) {
       console.error('Error sending emails:', err);
-      alert('Failed to send some or all emails. Check console for details.');
+      setLastSendResult({ sent: 0, failed: generatedEmails.length });
+    }
+    finally {
+      setIsSending(false);
     }
   };
 
@@ -471,33 +576,65 @@ function App() {
   };
 
   return (
-    <div className="min-h-screen bg-gray-50">
-      <Header />
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
+    <div className="min-h-screen bg-gray-50 dark:bg-gray-900" style={getBackgroundStyle()}>
+      <Header
+        theme={theme}
+        onChangeTheme={setTheme}
+        background={background}
+        onChangeBackground={setBackground}
+      />
+      <div className="w-full px-4 sm:px-6 lg:px-8 py-6">
         <div className="flex">
-          <Sidebar mode={mode} onChange={setMode} collapsed={sidebarCollapsed} onToggleCollapse={() => setSidebarCollapsed(v => !v)} />
+          <Sidebar 
+            mode={mode} 
+            onChange={setMode} 
+            collapsed={sidebarCollapsed} 
+            onToggleCollapse={() => setSidebarCollapsed(v => !v)}
+          />
           <main className="flex-1 pl-6">
             <div className="space-y-8">
               <div className="flex items-center justify-between">
-                <h1 className="text-2xl font-bold text-gray-900">{mode === 'home' ? 'Home' : mode === 'single' ? 'Single' : 'Batch'}</h1>
+                <h1 className="text-2xl font-bold text-gray-900 dark:text-gray-100">{mode === 'home' ? 'Home' : mode === 'single' ? 'Single' : mode === 'batch' ? 'Batch' : 'Settings'}</h1>
               </div>
 
-              <UserDetailsForm 
-                userDetails={userDetails} 
-                onChange={setUserDetails} 
-              />
+              {mode === 'home' && (
+                <UserDetailsForm 
+                  userDetails={userDetails} 
+                  onChange={setUserDetails} 
+                />
+              )}
+
+              {(mode === 'single' || mode === 'batch') && (
+                <div className="bg-white dark:bg-gray-900 rounded-xl shadow-sm border border-gray-200 dark:border-gray-800 p-4">
+                  <p className="text-sm text-gray-600 dark:text-gray-400">
+                    Your profile details are managed on <span className="font-medium">Home</span>. Email sending settings are managed in <span className="font-medium">Settings</span>.
+                  </p>
+                </div>
+              )}
 
               {mode === 'single' && (
                 <div className="space-y-6">
                   <div>
-                    <h2 className="text-lg font-semibold text-gray-900">Receiver details</h2>
-                    <p className="text-sm text-gray-600">Fill in the recipient's name, email, company, and position to generate emails.</p>
+                    <h2 className="text-lg font-semibold text-gray-900 dark:text-gray-100">Receiver details</h2>
+                    <p className="text-sm text-gray-600 dark:text-gray-400">Fill in the recipient's name, email, company, and position to generate emails.</p>
                   </div>
                   <SingleProspectForm value={singleProspect} onChange={setSingleProspect} />
                   <div className="flex items-center space-x-3">
-                    <button onClick={generateSingleVariants} disabled={isProcessing || !isFormValid} className="px-4 py-2 bg-blue-600 text-white rounded-lg disabled:opacity-50">{singleVariants.length? 'Refresh variants' : 'Generate variants'}</button>
+                    <button onClick={generateSingleVariants} disabled={isProcessing || !isFormValid || !singleProspect.email || !singleProspect.name} className="px-4 py-2 bg-blue-600 text-white rounded-lg disabled:opacity-50">{singleVariants.length? 'Refresh variants' : 'Generate variants'}</button>
                     {singleSelected !== null && (
-                      <button onClick={sendSingleSelected} className="px-4 py-2 bg-green-600 text-white rounded-lg">Send selected</button>
+                      <button onClick={sendSingleSelected} disabled={isSendingSingle} className="inline-flex items-center space-x-2 px-4 py-2 bg-green-600 text-white rounded-lg disabled:opacity-50">
+                        {isSendingSingle ? (
+                          <>
+                            <Loader2 className="w-4 h-4 animate-spin" />
+                            <span>Sending...</span>
+                          </>
+                        ) : (
+                          <>
+                            {singleSent ? <CheckCircle className="w-4 h-4 text-white" /> : null}
+                            <span>{singleSent ? 'Sent!' : 'Send selected'}</span>
+                          </>
+                        )}
+                      </button>
                     )}
                   </div>
                   {singleVariants.length > 0 && (
@@ -506,6 +643,10 @@ function App() {
                       selectedIndex={singleSelected}
                       onSelect={setSingleSelected}
                       onRefresh={generateSingleVariants}
+                      signature={buildSignature(userDetails)}
+                      toHtml={(text: string) => buildHtmlEmail(stripTextSignature(userDetails, text), userDetails)}
+                      editable
+                      onUpdate={handleUpdateSingleVariant}
                     />
                   )}
                 </div>
@@ -528,20 +669,26 @@ function App() {
                       onUpdateEmail={handleUpdateEmail}
                       selectedVariantIndex={batchSelectedIdx}
                       keptVariantIndex={batchKeptIdx}
-                      totalVariants={batchVariants.map(v => v.length)}
                       onPrevVariant={handlePrevVariant}
                       onNextVariant={handleNextVariant}
                       onRefreshVariants={handleRefreshVariants}
+                      totalVariants={batchVariants.map(v => v.length)}
                       onSelectVariant={handleSelectVariant}
+                      isSendingAll={isSending}
+                      sendResult={lastSendResult || undefined}
                     />
                   )}
                 </>
               )}
 
               {mode === 'home' && (
-                <div className="text-gray-700">
+                <div className="text-gray-700 dark:text-gray-300">
                   <p>Select "Single" to generate and choose among variants for one prospect, or "Batch" to upload a CSV and generate at scale.</p>
                 </div>
+              )}
+
+              {mode === 'settings' && (
+                <SettingsPanel />
               )}
             </div>
           </main>
