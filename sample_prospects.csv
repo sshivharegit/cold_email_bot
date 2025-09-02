@@ -1,31 +1,40 @@
-email,name,company,role,industry
-sarah.chen@shopify.com,Sarah Chen,Shopify,VP of Growth,E-commerce Platform
-marcus.rodriguez@convertkit.com,Marcus Rodriguez,ConvertKit,Head of Marketing,Email Marketing SaaS
-jennifer.park@klaviyo.com,Jennifer Park,Klaviyo,Director of Customer Success,Marketing Automation
-david.thompson@techflow.com,David Thompson,TechFlow Solutions,CTO,Enterprise Software
-lisa.wang@salesforce.com,Lisa Wang,SalesForce Pro,VP of Sales,CRM Software
-robert.kim@dataviz.com,Robert Kim,DataViz Inc,Head of Product,Business Intelligence
-alex.johnson@startupxyz.com,Alex Johnson,StartupXYZ,Founder & CEO,Fintech
-maria.garcia@brandcraft.com,Maria Garcia,BrandCraft Agency,Creative Director,Digital Marketing
-chris.lee@scaleup.com,Chris Lee,ScaleUp Co,Head of Operations,Operations Consulting
-emma.wilson@cloudscale.com,Emma Wilson,CloudScale,VP of Engineering,Cloud Infrastructure
-michael.brown@retailpro.com,Michael Brown,RetailPro,Head of E-commerce,Retail Technology
-sophia.nguyen@saasflow.com,Sophia Nguyen,SaaSFlow,VP of Product,SaaS Platform
-james.miller@b2bgrowth.com,James Miller,B2B Growth Co,Head of Business Development,B2B Services
-olivia.davis@techstart.com,Olivia Davis,TechStart,Founder,Technology Startup
-daniel.garcia@enterprise.com,Daniel Garcia,Enterprise Solutions,CTO,Enterprise Software
-isabella.martinez@marketingpro.com,Isabella Martinez,MarketingPro,VP of Marketing,Marketing Services
-william.taylor@scalegrowth.com,William Taylor,ScaleGrowth,Head of Sales,Sales Consulting
-ava.anderson@startupinc.com,Ava Anderson,Startup Inc,Founder & CEO,Technology
-ethan.thomas@b2bsaas.com,Ethan Thomas,B2B SaaS Co,VP of Product,SaaS Platform
-mia.rodriguez@growthtech.com,Mia Rodriguez,GrowthTech,Head of Growth,Growth Marketing
-noah.lee@enterpriseai.com,Noah Lee,Enterprise AI,CTO,Artificial Intelligence
-charlotte.white@saasgrowth.com,Charlotte White,SaaS Growth,VP of Marketing,SaaS
-liam.johnson@techconsulting.com,Liam Johnson,Tech Consulting,Managing Director,Technology Consulting
-amelia.brown@b2bmarketing.com,Amelia Brown,B2B Marketing Co,Head of Strategy,Marketing Strategy
-henry.davis@startupgrowth.com,Henry Davis,Startup Growth,Founder,Startup Services
-scarlett.wilson@enterprisegrowth.com,Scarlett Wilson,Enterprise Growth,VP of Business Development,Enterprise Services
-jackson.martinez@saasconsulting.com,Jackson Martinez,SaaS Consulting,Principal Consultant,SaaS Consulting
-luna.taylor@techgrowth.com,Luna Taylor,Tech Growth,Head of Innovation,Technology Innovation
-grayson.anderson@b2bconsulting.com,Grayson Anderson,B2B Consulting,Managing Partner,B2B Consulting
-chloe.thomas@startupconsulting.com,Chloe Thomas,Startup Consulting,Founder,Startup Consulting
+# LLM Provider keys (use one or more supported by litellm)
+LLM_API_KEY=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
+
+# Model (any litellm-supported model, e.g., gpt-4o-mini, gpt-4o, claude-3-5-sonnet, gemini-1.5-pro)
+MODEL=openrouter/openai/gpt-4o-mini
+
+# App
+PORT=8000
+ENV=development
+
+# Slack (for future integration)
+SLACK_BOT_TOKEN=
+SLACK_SIGNING_SECRET=
+
+# Email Configuration
+SENDGRID_API_KEY=
+MAILGUN_API_KEY=
+MAILGUN_DOMAIN=
+## Gmail SMTP (recommended for testing)
+# If using a regular Gmail account:
+# 1) Enable 2-Step Verification on your Google account
+# 2) Create an App Password (Google Account -> Security -> App passwords)
+# 3) Use that 16-character app password as SMTP_PASSWORD
+# If using Google Workspace, do the same or use an SMTP relay if configured.
+
+# Typical Gmail SMTP settings:
+# Host: smtp.gmail.com
+# Port: 587 (TLS) or 465 (SSL)
+# Username: your full Gmail address (e.g., you@gmail.com)
+# Password: 16-char App Password (NOT your regular password)
+
+SMTP_HOST=smtp.gmail.com
+SMTP_PORT=587
+SMTP_USERNAME=satyam.s@consultadd.com
+SMTP_PASSWORD=vllp drol sdfh uhkk
+
+# From identity (what recipients will see)
+FROM_EMAIL=
+FROM_NAME=
+

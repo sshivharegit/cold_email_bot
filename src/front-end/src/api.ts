@@ -84,11 +84,28 @@ export interface SendEmailRequest {
   body: string;
   provider?: string; // 'auto' | 'sendgrid' | 'mailgun' | 'smtp'
   html_body?: string;
+  provider_config?: EmailProviderConfig;
 }
 
 export interface SendBatchEmailsRequest {
   emails: SendEmailRequest[];
   delay_seconds: number;
+}
+
+export interface EmailProviderConfig {
+  // Common From overrides
+  from_email?: string;
+  from_name?: string;
+  // SMTP
+  smtp_host?: string;
+  smtp_port?: number;
+  smtp_username?: string;
+  smtp_password?: string;
+  // SendGrid
+  sendgrid_api_key?: string;
+  // Mailgun
+  mailgun_api_key?: string;
+  mailgun_domain?: string;
 }
 
 export interface SendEmailResponse {
@@ -113,5 +130,25 @@ export async function sendBatchEmailsAPI(req: SendBatchEmailsRequest): Promise<S
     const msg = await res.text();
     throw new Error(msg || 'Failed to send batch emails');
   }
+  return res.json();
+}
+
+// ----- Settings: Environment Variables -----
+export interface EnvVarItem { key: string; value: string }
+export interface EnvVarsResponse { vars: EnvVarItem[] }
+
+export async function getEnvVars(): Promise<EnvVarsResponse> {
+  const res = await fetch(`${BASE}/env_vars`);
+  if (!res.ok) throw new Error(await res.text());
+  return res.json();
+}
+
+export async function saveEnvVars(updates: Record<string, string>): Promise<{ saved: string[]; env_path: string }> {
+  const res = await fetch(`${BASE}/env_vars`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ updates }),
+  });
+  if (!res.ok) throw new Error(await res.text());
   return res.json();
 }

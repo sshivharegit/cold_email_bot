@@ -13,19 +13,14 @@ def get_env(name: str, default: Optional[str] = None, required: bool = False) ->
     return value
 
 
+# Core AI config
 MODEL = get_env("MODEL", "groq/llama3-8b-8192")
-LITELLM_API_KEY = get_env("LITELLM_API_KEY")
-OPENAI_API_KEY = get_env("OPENAI_API_KEY")
-ANTHROPIC_API_KEY = get_env("ANTHROPIC_API_KEY")
-GEMINI_API_KEY = get_env("GEMINI_API_KEY")
-GROQ_API_KEY = get_env("GROQ_API_KEY")
-OPENROUTER_API_KEY = get_env("OPENROUTER_API_KEY")
+# Single LLM key managed via environment (Settings UI writes LLM_API_KEY and may also mirror to provider-specific keys)
+LLM_API_KEY = get_env("LLM_API_KEY")
 
+# App
 APP_PORT = int(get_env("PORT", "8000"))
-ENV = get_env("ENV", "development")
-
-SLACK_BOT_TOKEN = get_env("SLACK_BOT_TOKEN")
-SLACK_SIGNING_SECRET = get_env("SLACK_SIGNING_SECRET")
+ENV = get_env("ENV", "production")
 
 # Email Configuration
 SENDGRID_API_KEY = get_env("SENDGRID_API_KEY")

@@ -8,7 +8,10 @@ from ..utils.llm import llm_chat, llm_chat_with_fallback
 
 WRITER_SYSTEM = (
     "You are a world-class cold email copywriter. Write concise, personalized emails that "
-    "feel hand-crafted, credible, and valuable. Avoid spammy phrasing."
+    "feel hand-crafted, credible, and valuable. Avoid spammy phrasing. Write like a human: "
+    "use contractions, vary sentence lengths, and keep a natural cadence. Be specific—" 
+    "weave in concrete details from the provided context and research. Do not over-formalize, "
+    "avoid buzzwords, and never mention AI or that you used AI."
 )
 
 FRAMEWORKS = [
@@ -34,37 +37,30 @@ def build_writer_prompt(
     pains = ", ".join(profile.pain_points or [])
 
     return f"""
-Context:
+Context you MUST use:
 - Target: {who}
 - Industry: {profile.industry or ''}
 - Our value proposition: {vp}
 - Our target pains: {pains}
-- Research summary: {research_summary}
- - Extra context: {getattr(profile, 'context', '') or ''}
+- Research summary (facts you can reference): {research_summary}
+- Extra context (details to weave in): {getattr(profile, 'context', '') or ''}
 
-Write a cold email following Josh Braun's 15 proven principles:
+Instructions:
+- Subject line: 5–7 words, reference one specific detail from research or extra context. Avoid spam triggers.
+- Opening: Start with a personal observation grounded in research or extra context (not generic praise).
+- Value: Describe the after-state in specific, concrete terms that map to pains/value prop.
+- Ask: End with a low-friction, yes/no style question. Keep it easy to answer.
 
-1. SUBJECT LINE (5-7 words):
-   - Intriguing but not clickbait
-   - Reference something specific from research
-   - Avoid spam triggers
+Human style guidelines:
+- Use contractions and a natural cadence. Vary sentence lengths. Keep it simple.
+- Prefer crisp, specific phrasing over jargon/buzzwords. No fluff.
+- Do not mention research, AI, models, or that you "read" anything; just use the info.
+- Incorporate at least 2 concrete details from Research summary and at least 1 from Extra context when available.
 
-2. BODY STRUCTURE:
-   - Opening: Personal observation about their business (from research)
-   - Value: What they can achieve without the current pain (superpowers, not swords)
-   - Ask: Low-friction yes/no question (slow down)
+Tone + length:
+- {tone_str} {len_str} {cta_str}
 
-3. WRITING STYLE:
-   - Use vivid, specific details that paint a picture (be crispy)
-   - Show before vs after transformation (be meaningfully different)
-   - Use their actual words and phrases (avoid jargon)
-   - Highlight cost of inaction (poke the bear)
-   - End with genuine appreciation or curiosity (end on high note)
-   - Sound confident, not needy (detach)
-
-Tone: {tone_str} {len_str} {cta_str}
-
-Return as:
+Output format exactly:
 Subject: <subject>
 Body:
 <email body>
@@ -80,7 +76,7 @@ async def write_variant(
     cta: Optional[str],
 ) -> EmailVariant:
     prompt = build_writer_prompt(profile, research_summary, framework, tone, length, cta)
-    output = await llm_chat_with_fallback(WRITER_SYSTEM, prompt, temperature=0.7)
+    output = await llm_chat_with_fallback(WRITER_SYSTEM, prompt, temperature=0.85)
     subject = ""
     body = output
     if "Subject:" in output:
