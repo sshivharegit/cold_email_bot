@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Mail, User, Building, ArrowRight, Send, CheckCircle, Clipboard, Edit3, Save, ChevronLeft, ChevronRight, RefreshCw, Loader2 } from 'lucide-react';
 import { GeneratedEmail } from '../types';
+import { StatusIndicator } from './StatusIndicator';
 
 interface BatchViewProps {
   emails: GeneratedEmail[];
@@ -51,8 +52,37 @@ export const BatchView: React.FC<BatchViewProps> = ({ emails, onSendAll, showSen
     return null;
   }
 
+  const getStatusSummary = () => {
+    const statusCounts = emails.reduce((acc, email) => {
+      const status = email.status || 'generated';
+      acc[status] = (acc[status] || 0) + 1;
+      return acc;
+    }, {} as Record<string, number>);
+
+    return statusCounts;
+  };
+
+  const statusSummary = getStatusSummary();
+
   return (
     <div className="bg-white dark:bg-gray-900 rounded-xl shadow-sm border border-gray-200 dark:border-gray-800 p-6">
+      {/* Status Summary */}
+      {emails.length > 0 && (
+        <div className="mb-6 p-4 bg-gray-50 dark:bg-gray-800 rounded-lg">
+          <h4 className="text-sm font-medium text-gray-900 dark:text-gray-100 mb-2">Status Summary</h4>
+          <div className="flex flex-wrap gap-3">
+            {Object.entries(statusSummary).map(([status, count]) => (
+              <div key={status} className="flex items-center space-x-2">
+                <StatusIndicator status={status as any} size="sm" showText={false} />
+                <span className="text-sm text-gray-600 dark:text-gray-400">
+                  {status.charAt(0).toUpperCase() + status.slice(1)}: {count}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
       <div className="flex items-center justify-between mb-6">
         <div className="flex items-center space-x-3">
           <div className="flex items-center justify-center w-10 h-10 bg-indigo-100 dark:bg-indigo-900/40 rounded-lg">
@@ -143,8 +173,10 @@ export const BatchView: React.FC<BatchViewProps> = ({ emails, onSendAll, showSen
                       <span>Edit</span>
                     </button>
                   )}
-                  <Mail className="w-4 h-4 text-gray-400 dark:text-gray-500 ml-2" />
-                  <span className="text-sm text-gray-500 dark:text-gray-400">Ready to send</span>
+                  <StatusIndicator 
+                    status={email.status || 'generated'} 
+                    size="sm"
+                  />
                 </div>
               </div>
             </div>

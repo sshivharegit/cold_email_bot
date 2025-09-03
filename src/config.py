@@ -32,3 +32,9 @@ SMTP_USERNAME = get_env("SMTP_USERNAME")
 SMTP_PASSWORD = get_env("SMTP_PASSWORD")
 FROM_EMAIL = get_env("FROM_EMAIL", "noreply@yourdomain.com")
 FROM_NAME = get_env("FROM_NAME", "Your Company")
+
+# Authentication Configuration
+USER_EMAIL = get_env("USER_EMAIL")
+USER_PASSWORD = get_env("USER_PASSWORD")
+USER_FULL_NAME = get_env("USER_FULL_NAME")
+SESSION_SECRET = get_env("SESSION_SECRET", "your-secret-key-change-in-production")

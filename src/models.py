@@ -134,3 +134,37 @@ class BulkAutomationResponse(BaseModel):
     success_rate: float
     results: List[GenerationResponse]
     send_results: Optional[dict] = None
+
+
+# Authentication Models
+class UserRegister(BaseModel):
+    email: str = Field(..., description="User email address")
+    password: str = Field(..., min_length=6, description="User password (min 6 characters)")
+    full_name: str = Field(..., description="User's full name")
+
+
+class UserLogin(BaseModel):
+    email: str = Field(..., description="User email address")
+    password: str = Field(..., description="User password")
+
+
+class AuthResponse(BaseModel):
+    success: bool
+    message: str
+    user: Optional[dict] = None
+
+
+class EmailAccount(BaseModel):
+    id: str
+    name: str
+    email: str
+    provider: str  # 'smtp', 'sendgrid', 'mailgun'
+    is_active: bool = True
+    created_at: str
+
+
+class EmailAccountCreate(BaseModel):
+    name: str = Field(..., description="Account display name")
+    email: str = Field(..., description="Email address")
+    provider: str = Field(..., description="Email provider")
+    config: dict = Field(..., description="Provider-specific configuration")

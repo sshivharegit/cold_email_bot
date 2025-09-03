@@ -62,14 +62,8 @@ export const SettingsPanel: React.FC = () => {
       setMailgunKey(read('MAILGUN_API_KEY'));
       setMailgunDomain(read('MAILGUN_DOMAIN'));
 
-      // LLM: prefer an existing single key if present, else any provider key
-      const llmExisting = read('LLM_API_KEY')
-        || read('OPENAI_API_KEY')
-        || read('ANTHROPIC_API_KEY')
-        || read('GEMINI_API_KEY')
-        || read('GROQ_API_KEY')
-        || read('OPENROUTER_API_KEY')
-        || read('LITELLM_API_KEY');
+      // LLM: use single LLM_API_KEY for all providers
+      const llmExisting = read('LLM_API_KEY');
       setLlmKey(llmExisting);
       setModel(read('MODEL'));
     } catch (e: any) {
@@ -112,15 +106,8 @@ export const SettingsPanel: React.FC = () => {
         updates['SMTP_PASSWORD'] = smtpPass;
       }
 
-      // LLM: keep only a single canonical key
+      // LLM: use single LLM_API_KEY for all providers
       updates['LLM_API_KEY'] = llmKey || '';
-      // Ensure any legacy provider-specific keys are cleared
-      updates['OPENAI_API_KEY'] = '';
-      updates['ANTHROPIC_API_KEY'] = '';
-      updates['GEMINI_API_KEY'] = '';
-      updates['GROQ_API_KEY'] = '';
-      updates['OPENROUTER_API_KEY'] = '';
-      updates['LITELLM_API_KEY'] = '';
 
       // Model
       updates['MODEL'] = model || 'groq/llama3-8b-8192';

@@ -9,10 +9,19 @@ import { Sidebar } from './components/Sidebar';
 import { SettingsPanel } from './components/SettingsPanel';
 import { SingleProspectForm } from './components/SingleProspectForm';
 import { VariantPicker } from './components/VariantPicker';
+import { AuthPage } from './components/AuthPage';
+import { ManageEmailAccounts } from './components/ManageEmailAccounts';
 import { UserDetails, Prospect, GeneratedEmail, ActionType } from './types';
-import { generateEmailAPI, batchGenerateEmailsAPI, sendBatchEmailsAPI } from './api';
+import { generateEmailAPI, batchGenerateEmailsAPI, sendBatchEmailsAPI, checkAuthStatus } from './api';
 
 function App() {
+  // Authentication state
+  const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [authUser, setAuthUser] = useState<{ email: string; full_name: string } | null>(null);
+  const [hasRegisteredUser, setHasRegisteredUser] = useState(false);
+  const [authLoading, setAuthLoading] = useState(true);
+  const [showManageAccounts, setShowManageAccounts] = useState(false);
+
   const [userDetails, setUserDetails] = useState<UserDetails>({
     name: '',
     company: '',
@@ -36,8 +45,6 @@ function App() {
   const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(false);
   // Theme: 'light' | 'dark' | 'system' with persistence
   const [theme, setTheme] = useState<'light' | 'dark' | 'system'>('system');
-  // Background: 'none' | 'grid' | 'gradient' | 'img1' | 'img2'
-  const [background, setBackground] = useState<string>('none');
   // Sending state for batch
   const [isSending, setIsSending] = useState<boolean>(false);
   const [lastSendResult, setLastSendResult] = useState<{ sent: number; failed: number } | null>(null);
@@ -57,6 +64,22 @@ function App() {
     userDetails.name && userDetails.company && userDetails.position &&
     userDetails.email && userDetails.phone && userDetails.tone
   );
+
+  // Check authentication status on app load
+  useEffect(() => {
+    const checkAuth = async () => {
+      try {
+        const authStatus = await checkAuthStatus();
+        setHasRegisteredUser(authStatus.has_registered_user);
+        // If there's a registered user but no current auth, show login
+        setAuthLoading(false);
+      } catch (error) {
+        console.error('Failed to check auth status:', error);
+        setAuthLoading(false);
+      }
+    };
+    checkAuth();
+  }, []);
 
   // Persist user details to localStorage
   useEffect(() => {
@@ -104,13 +127,7 @@ function App() {
     } catch {}
   }, []);
 
-  // Init background from localStorage
-  useEffect(() => {
-    try {
-      const bg = localStorage.getItem('icebreaker_background');
-      if (bg) setBackground(bg);
-    } catch {}
-  }, []);
+
 
   // Apply theme and listen to system changes when in 'system'
   useEffect(() => {
@@ -128,30 +145,7 @@ function App() {
     return () => mq.removeEventListener?.('change', onChange);
   }, [theme]);
 
-  // Persist background selection
-  useEffect(() => {
-    try { localStorage.setItem('icebreaker_background', background); } catch {}
-  }, [background]);
 
-  const getBackgroundStyle = (): React.CSSProperties | undefined => {
-    switch (background) {
-      case 'grid':
-        return {
-          backgroundImage:
-            'linear-gradient(0deg,transparent 24%,rgba(0,0,0,0.04) 25%,rgba(0,0,0,0.04) 26%,transparent 27%,transparent 74%,rgba(0,0,0,0.04) 75%,rgba(0,0,0,0.04) 76%,transparent 77%),linear-gradient(90deg,transparent 24%,rgba(0,0,0,0.04) 25%,rgba(0,0,0,0.04) 26%,transparent 27%,transparent 74%,rgba(0,0,0,0.04) 75%,rgba(0,0,0,0.04) 76%,transparent 77%)',
-          backgroundSize: '20px 20px',
-          backgroundColor: 'var(--tw-prose-bg, white)'
-        };
-      case 'gradient':
-        return { background: 'linear-gradient(135deg,#dbeafe,#f5f3ff)' };
-      case 'img1':
-        return { backgroundImage: 'url(https://images.unsplash.com/photo-1501785888041-af3ef285b470?q=80&w=1600&auto=format&fit=crop)', backgroundSize: 'cover', backgroundPosition: 'center' };
-      case 'img2':
-        return { backgroundImage: 'url(https://images.unsplash.com/photo-1526318472351-c75fcf070305?q=80&w=1600&auto=format&fit=crop)', backgroundSize: 'cover', backgroundPosition: 'center' };
-      default:
-        return undefined;
-    }
-  };
 
   // Update a single variant in-place when user edits in VariantPicker
   const handleUpdateSingleVariant = (index: number, updated: { subject: string; body: string }) => {
@@ -279,6 +273,9 @@ function App() {
   const generateSingleVariants = async () => {
     if (!singleProspect.email || !singleProspect.name) return;
     setIsProcessing(true);
+    setSingleVariants([]); // Clear previous variants
+    setSingleSelected(null);
+    
     try {
       const resp = await generateEmailAPI({
         profile: {
@@ -375,6 +372,16 @@ function App() {
           break;
         case 'preview-all':
           {
+            // Initialize emails with generating status
+            const generatingEmails: GeneratedEmail[] = prospects.map((p) => ({
+              prospectId: p.id,
+              subject: 'Generating...',
+              content: 'Generating email content...',
+              prospect: p,
+              status: 'generating'
+            }));
+            setGeneratedEmails(generatingEmails);
+
             const resp = await batchGenerateEmailsAPI({
               profiles: prospects.map((p: Prospect) => ({
                 email: p.email,
@@ -406,6 +413,8 @@ function App() {
                 content: tb,
                 html: buildHtmlEmail(stripTextSignature(userDetails, tb), userDetails),
                 prospect: prospects[idx],
+                status: 'generated',
+                generatedAt: new Date().toISOString(),
               };
             });
             setGeneratedEmails(allEmails);
@@ -413,6 +422,16 @@ function App() {
           break;
         case 'start-automation':
           {
+            // Initialize emails with generating status
+            const generatingEmails: GeneratedEmail[] = prospects.map((p) => ({
+              prospectId: p.id,
+              subject: 'Generating...',
+              content: 'Generating email content...',
+              prospect: p,
+              status: 'generating'
+            }));
+            setGeneratedEmails(generatingEmails);
+
             // For now, generate all via API; sending can be added to call /bulk_automation later
             const resp = await batchGenerateEmailsAPI({
               profiles: prospects.map((p: Prospect) => ({
@@ -443,6 +462,8 @@ function App() {
                 content: tb,
                 html: buildHtmlEmail(stripTextSignature(userDetails, tb), userDetails),
                 prospect: prospects[idx],
+                status: 'generated',
+                generatedAt: new Date().toISOString(),
               };
             });
             setGeneratedEmails(automationEmails);
@@ -460,6 +481,13 @@ function App() {
   const handleSendAll = async () => {
     setIsSending(true);
     setLastSendResult(null);
+    
+    // Update all emails to sending status
+    setGeneratedEmails(prev => prev.map(email => ({
+      ...email,
+      status: 'sending' as const
+    })));
+
     try {
       const payload = {
         emails: generatedEmails
@@ -476,9 +504,31 @@ function App() {
       };
       const res = await sendBatchEmailsAPI(payload);
       setLastSendResult({ sent: res.total_sent, failed: res.total_failed });
+      
+      // Update status based on results
+      setGeneratedEmails(prev => prev.map((email, index) => {
+        if (index < res.total_sent) {
+          return {
+            ...email,
+            status: 'sent' as const,
+            sentAt: new Date().toISOString()
+          };
+        } else {
+          return {
+            ...email,
+            status: 'failed' as const
+          };
+        }
+      }));
     } catch (err) {
       console.error('Error sending emails:', err);
       setLastSendResult({ sent: 0, failed: generatedEmails.length });
+      
+      // Mark all as failed
+      setGeneratedEmails(prev => prev.map(email => ({
+        ...email,
+        status: 'failed' as const
+      })));
     }
     finally {
       setIsSending(false);
@@ -575,13 +625,63 @@ function App() {
     }
   };
 
+  // Authentication handlers
+  const handleAuthSuccess = (user: { email: string; full_name: string }) => {
+    setAuthUser(user);
+    setIsAuthenticated(true);
+    setShowManageAccounts(true);
+  };
+
+  const handleLogout = () => {
+    setIsAuthenticated(false);
+    setAuthUser(null);
+    setShowManageAccounts(false);
+  };
+
+  const handleContinueToApp = () => {
+    setShowManageAccounts(false);
+  };
+
+  // Show loading screen while checking auth
+  if (authLoading) {
+    return (
+      <div className="min-h-screen bg-gray-50 dark:bg-gray-900 flex items-center justify-center">
+        <div className="text-center">
+          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600 mx-auto mb-4"></div>
+          <p className="text-gray-600 dark:text-gray-400">Loading...</p>
+        </div>
+      </div>
+    );
+  }
+
+  // Show auth page if not authenticated
+  if (!isAuthenticated) {
+    return (
+      <AuthPage 
+        onAuthSuccess={handleAuthSuccess}
+        hasRegisteredUser={hasRegisteredUser}
+      />
+    );
+  }
+
+  // Show manage accounts page after login
+  if (showManageAccounts && authUser) {
+    return (
+      <ManageEmailAccounts 
+        user={authUser}
+        onLogout={handleLogout}
+        onContinueToApp={handleContinueToApp}
+      />
+    );
+  }
+
   return (
-    <div className="min-h-screen bg-gray-50 dark:bg-gray-900" style={getBackgroundStyle()}>
+    <div className="min-h-screen bg-gray-50 dark:bg-gray-900">
       <Header
         theme={theme}
         onChangeTheme={setTheme}
-        background={background}
-        onChangeBackground={setBackground}
+        user={authUser}
+        onLogout={handleLogout}
       />
       <div className="w-full px-4 sm:px-6 lg:px-8 py-6">
         <div className="flex">
@@ -620,7 +720,20 @@ function App() {
                   </div>
                   <SingleProspectForm value={singleProspect} onChange={setSingleProspect} />
                   <div className="flex items-center space-x-3">
-                    <button onClick={generateSingleVariants} disabled={isProcessing || !isFormValid || !singleProspect.email || !singleProspect.name} className="px-4 py-2 bg-blue-600 text-white rounded-lg disabled:opacity-50">{singleVariants.length? 'Refresh variants' : 'Generate variants'}</button>
+                    <button 
+                      onClick={generateSingleVariants} 
+                      disabled={isProcessing || !isFormValid || !singleProspect.email || !singleProspect.name} 
+                      className="inline-flex items-center space-x-2 px-4 py-2 bg-blue-600 text-white rounded-lg disabled:opacity-50"
+                    >
+                      {isProcessing ? (
+                        <>
+                          <Loader2 className="w-4 h-4 animate-spin" />
+                          <span>Generating...</span>
+                        </>
+                      ) : (
+                        <span>{singleVariants.length ? 'Refresh variants' : 'Generate variants'}</span>
+                      )}
+                    </button>
                     {singleSelected !== null && (
                       <button onClick={sendSingleSelected} disabled={isSendingSingle} className="inline-flex items-center space-x-2 px-4 py-2 bg-green-600 text-white rounded-lg disabled:opacity-50">
                         {isSendingSingle ? (
@@ -637,6 +750,22 @@ function App() {
                       </button>
                     )}
                   </div>
+                  
+                  {/* Status indicator for single mode */}
+                  {isProcessing && (
+                    <div className="flex items-center space-x-2 text-blue-600">
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                      <span className="text-sm">Generating email variants...</span>
+                    </div>
+                  )}
+                  
+                  {!isProcessing && singleVariants.length > 0 && (
+                    <div className="flex items-center space-x-2 text-green-600">
+                      <CheckCircle className="w-4 h-4" />
+                      <span className="text-sm">{singleVariants.length} variants generated successfully</span>
+                    </div>
+                  )}
+
                   {singleVariants.length > 0 && (
                     <VariantPicker 
                       variants={singleVariants}

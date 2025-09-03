@@ -152,3 +152,75 @@ export async function saveEnvVars(updates: Record<string, string>): Promise<{ sa
   if (!res.ok) throw new Error(await res.text());
   return res.json();
 }
+
+// ----- Authentication API -----
+export interface UserRegister {
+  email: string;
+  password: string;
+  full_name: string;
+}
+
+export interface UserLogin {
+  email: string;
+  password: string;
+}
+
+export interface AuthResponse {
+  success: boolean;
+  message: string;
+  user?: {
+    email: string;
+    full_name: string;
+  };
+}
+
+export interface AuthStatusResponse {
+  has_registered_user: boolean;
+  user_email?: string;
+}
+
+export async function registerUser(userData: UserRegister): Promise<AuthResponse> {
+  const res = await fetch(`${BASE}/auth/register`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(userData),
+  });
+  if (!res.ok) throw new Error(await res.text());
+  return res.json();
+}
+
+export async function loginUser(loginData: UserLogin): Promise<AuthResponse> {
+  const res = await fetch(`${BASE}/auth/login`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(loginData),
+  });
+  if (!res.ok) throw new Error(await res.text());
+  return res.json();
+}
+
+export async function checkAuthStatus(): Promise<AuthStatusResponse> {
+  const res = await fetch(`${BASE}/auth/check`);
+  if (!res.ok) throw new Error(await res.text());
+  return res.json();
+}
+
+// ----- Email Accounts API -----
+export interface EmailAccount {
+  id: string;
+  name: string;
+  email: string;
+  provider: string;
+  is_active: boolean;
+  created_at: string;
+}
+
+export interface EmailAccountsResponse {
+  accounts: EmailAccount[];
+}
+
+export async function getEmailAccounts(): Promise<EmailAccountsResponse> {
+  const res = await fetch(`${BASE}/email-accounts`);
+  if (!res.ok) throw new Error(await res.text());
+  return res.json();
+}
