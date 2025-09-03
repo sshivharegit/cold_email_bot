@@ -25,6 +25,9 @@ export interface GeneratedEmail {
   content: string;
   prospect: Prospect;
   html?: string;
+  status?: 'generating' | 'generated' | 'sending' | 'sent' | 'failed';
+  generatedAt?: string;
+  sentAt?: string;
 }
 
 export type ActionType = 'preview' | 'preview-all' | 'start-automation';

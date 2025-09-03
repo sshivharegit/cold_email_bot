@@ -4,7 +4,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.responses import FileResponse
 from fastapi.responses import JSONResponse
 
-from .models import GenerationRequest, GenerationResponse
+from .models import GenerationRequest, GenerationResponse, UserRegister, UserLogin, AuthResponse, EmailAccount, EmailAccountCreate
 from .agents.pipeline import generate_emails
 
 
@@ -390,3 +390,180 @@ async def save_env_vars(payload: Dict[str, Dict[str, str]]) -> Dict[str, Any]:
         raise HTTPException(status_code=500, detail=f"Failed to write .env: {e}")
 
     return {"saved": list(updates.keys()), "env_path": str(ENV_FILE)}
+
+
+# ----- Authentication Endpoints -----
+import hashlib
+import secrets
+from datetime import datetime
+from .config import USER_EMAIL, USER_PASSWORD, USER_FULL_NAME
+
+def hash_password(password: str) -> str:
+    """Simple password hashing using SHA256 + salt"""
+    salt = "icebreaker_salt_2024"  # In production, use proper random salts
+    return hashlib.sha256((password + salt).encode()).hexdigest()
+
+def verify_password(password: str, hashed: str) -> bool:
+    """Verify password against hash"""
+    return hash_password(password) == hashed
+
+@app.post("/auth/register", response_model=AuthResponse)
+async def register_user(user_data: UserRegister) -> AuthResponse:
+    """Register a new user - stores credentials in .env"""
+    try:
+        # Check if user already exists
+        if USER_EMAIL and USER_PASSWORD:
+            return AuthResponse(
+                success=False,
+                message="User already registered. Please use login instead."
+            )
+        
+        # Hash the password
+        hashed_password = hash_password(user_data.password)
+        
+        # Store in .env file
+        updates = {
+            "USER_EMAIL": user_data.email,
+            "USER_PASSWORD": hashed_password,
+            "USER_FULL_NAME": user_data.full_name
+        }
+        
+        # Read existing env and update
+        existing = _read_env_file()
+        existing.update(updates)
+        
+        # Write back to .env
+        ordered_keys = _read_env_example_keys()
+        remaining = [k for k in existing.keys() if k not in ordered_keys]
+        lines: list[str] = []
+        
+        if ENV_EXAMPLE_FILE.exists():
+            for raw in ENV_EXAMPLE_FILE.read_text().splitlines():
+                if not raw.strip() or raw.strip().startswith('#'):
+                    lines.append(raw)
+                    continue
+                if '=' in raw:
+                    k = raw.split('=', 1)[0].strip()
+                    if k in existing:
+                        lines.append(f"{k}={existing.get(k, '')}")
+                    else:
+                        lines.append(raw)
+                else:
+                    lines.append(raw)
+        
+        # Add auth variables if not in example
+        auth_keys = ["USER_EMAIL", "USER_PASSWORD", "USER_FULL_NAME"]
+        for key in auth_keys:
+            if key not in ordered_keys and key in existing:
+                lines.append(f"{key}={existing[key]}")
+        
+        if remaining:
+            for k in remaining:
+                if k not in auth_keys:
+                    lines.append(f"{k}={existing.get(k, '')}")
+        
+        ENV_FILE.write_text("\n".join(lines) + "\n")
+        
+        return AuthResponse(
+            success=True,
+            message="Registration successful! Please login to continue.",
+            user={"email": user_data.email, "full_name": user_data.full_name}
+        )
+        
+    except Exception as e:
+        return AuthResponse(
+            success=False,
+            message=f"Registration failed: {str(e)}"
+        )
+
+@app.post("/auth/login", response_model=AuthResponse)
+async def login_user(login_data: UserLogin) -> AuthResponse:
+    """Login user with stored credentials"""
+    try:
+        # Check if user exists
+        if not USER_EMAIL or not USER_PASSWORD:
+            return AuthResponse(
+                success=False,
+                message="No user registered. Please register first."
+            )
+        
+        # Verify email
+        if login_data.email != USER_EMAIL:
+            return AuthResponse(
+                success=False,
+                message="Invalid email or password."
+            )
+        
+        # Verify password
+        if not verify_password(login_data.password, USER_PASSWORD):
+            return AuthResponse(
+                success=False,
+                message="Invalid email or password."
+            )
+        
+        return AuthResponse(
+            success=True,
+            message="Login successful!",
+            user={
+                "email": USER_EMAIL,
+                "full_name": USER_FULL_NAME or "User"
+            }
+        )
+        
+    except Exception as e:
+        return AuthResponse(
+            success=False,
+            message=f"Login failed: {str(e)}"
+        )
+
+@app.get("/auth/check")
+async def check_auth_status():
+    """Check if user is registered"""
+    has_user = bool(USER_EMAIL and USER_PASSWORD)
+    return {
+        "has_registered_user": has_user,
+        "user_email": USER_EMAIL if has_user else None
+    }
+
+# ----- Email Account Management -----
+@app.get("/email-accounts")
+async def get_email_accounts():
+    """Get configured email accounts"""
+    accounts = []
+    
+    # SMTP Account
+    if SMTP_HOST and SMTP_USERNAME:
+        accounts.append({
+            "id": "smtp-primary",
+            "name": f"SMTP - {SMTP_USERNAME}",
+            "email": FROM_EMAIL or SMTP_USERNAME,
+            "provider": "smtp",
+            "is_active": True,
+            "created_at": datetime.now().isoformat()
+        })
+    
+    # SendGrid Account
+    if SENDGRID_API_KEY:
+        accounts.append({
+            "id": "sendgrid-primary", 
+            "name": f"SendGrid - {FROM_EMAIL or 'Configured'}",
+            "email": FROM_EMAIL or "Not specified",
+            "provider": "sendgrid",
+            "is_active": True,
+            "created_at": datetime.now().isoformat()
+        })
+    
+    # Mailgun Account
+    if MAILGUN_API_KEY and MAILGUN_DOMAIN:
+        accounts.append({
+            "id": "mailgun-primary",
+            "name": f"Mailgun - {MAILGUN_DOMAIN}",
+            "email": FROM_EMAIL or f"noreply@{MAILGUN_DOMAIN}",
+            "provider": "mailgun", 
+            "is_active": True,
+            "created_at": datetime.now().isoformat()
+        })
+    
+    return {"accounts": accounts}
+
+from .config import SENDGRID_API_KEY, MAILGUN_API_KEY, MAILGUN_DOMAIN, SMTP_HOST, SMTP_USERNAME, FROM_EMAIL

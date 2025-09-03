@@ -1,8 +1,49 @@
 from __future__ import annotations
 from typing import Optional, List
 from litellm import completion
-from ..config import MODEL
+import litellm
+from ..config import MODEL, LLM_API_KEY
+import os
 
+# Enable verbose logging for debugging
+litellm.set_verbose = True
+
+
+def _setup_llm_api_key(model: str) -> None:
+    """Setup the appropriate API key environment variable based on model provider"""
+    if not LLM_API_KEY:
+        print(f"WARNING: No LLM_API_KEY found in config")
+        return
+    
+    print(f"Setting up API key for model: {model}")
+    print(f"LLM_API_KEY present: {bool(LLM_API_KEY)}")
+    
+    # Map model prefixes to their required environment variables
+    if model.startswith("openrouter/"):
+        os.environ["OPENROUTER_API_KEY"] = LLM_API_KEY
+        # OpenRouter also uses OPENAI_API_KEY for some models
+        os.environ["OPENAI_API_KEY"] = LLM_API_KEY
+        print(f"Set OPENROUTER_API_KEY and OPENAI_API_KEY for OpenRouter model")
+    elif model.startswith("gpt-") or model.startswith("openai/"):
+        os.environ["OPENAI_API_KEY"] = LLM_API_KEY
+        print(f"Set OPENAI_API_KEY for OpenAI model")
+    elif model.startswith("claude-") or model.startswith("anthropic/"):
+        os.environ["ANTHROPIC_API_KEY"] = LLM_API_KEY
+        print(f"Set ANTHROPIC_API_KEY for Anthropic model")
+    elif model.startswith("gemini/") or model.startswith("google/"):
+        os.environ["GEMINI_API_KEY"] = LLM_API_KEY
+        print(f"Set GEMINI_API_KEY for Google model")
+    elif model.startswith("groq/"):
+        os.environ["GROQ_API_KEY"] = LLM_API_KEY
+        print(f"Set GROQ_API_KEY for Groq model")
+    else:
+        # Default: set all common keys for unknown providers
+        os.environ["OPENAI_API_KEY"] = LLM_API_KEY
+        os.environ["OPENROUTER_API_KEY"] = LLM_API_KEY
+        os.environ["ANTHROPIC_API_KEY"] = LLM_API_KEY
+        os.environ["GEMINI_API_KEY"] = LLM_API_KEY
+        os.environ["GROQ_API_KEY"] = LLM_API_KEY
+        print(f"Set all provider API keys for unknown model type")
 
 async def llm_chat(
     system_prompt: str,
@@ -11,6 +52,10 @@ async def llm_chat(
     temperature: float = 0.7,
 ) -> str:
     used_model = model or MODEL
+    
+    # Setup the appropriate API key for the model
+    _setup_llm_api_key(used_model)
+    
     messages = [
         {"role": "system", "content": system_prompt},
         {"role": "user", "content": user_prompt},
