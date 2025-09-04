@@ -205,6 +205,8 @@ export async function checkAuthStatus(): Promise<AuthStatusResponse> {
   return res.json();
 }
 
+
+
 // ----- Email Accounts API -----
 export interface EmailAccount {
   id: string;
@@ -223,4 +225,51 @@ export async function getEmailAccounts(): Promise<EmailAccountsResponse> {
   const res = await fetch(`${BASE}/email-accounts`);
   if (!res.ok) throw new Error(await res.text());
   return res.json();
+}
+
+// ----- Email Review API -----
+export interface ReceivedEmail {
+  id: string;
+  from_email: string;
+  from_name: string;
+  subject: string;
+  received_at: string;
+  body: string;
+  is_read: boolean;
+  critique?: string;
+}
+
+export interface EmailCritiqueResponse {
+  email_id: string;
+  critique: string;
+  success: boolean;
+}
+
+export async function getInbox(): Promise<ReceivedEmail[]> {
+  const response = await fetch(`${BASE}/inbox`);
+  if (!response.ok) {
+    throw new Error('Failed to fetch inbox');
+  }
+  return response.json();
+}
+
+export async function getEmail(emailId: string): Promise<ReceivedEmail> {
+  const response = await fetch(`${BASE}/inbox/${emailId}`);
+  if (!response.ok) {
+    throw new Error('Failed to fetch email');
+  }
+  return response.json();
+}
+
+export async function critiqueEmail(emailId: string): Promise<EmailCritiqueResponse> {
+  const response = await fetch(`${BASE}/inbox/${emailId}/critique`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+  });
+  if (!response.ok) {
+    throw new Error('Failed to generate critique');
+  }
+  return response.json();
 }

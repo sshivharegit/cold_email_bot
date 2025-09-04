@@ -64,28 +64,29 @@ class BatchEmailResponse(BaseModel):
     errors: List[str]
 
 
+# Email Provider Configuration
+class EmailProviderConfig(BaseModel):
+    # Common From overrides
+    from_email: Optional[str] = None
+    from_name: Optional[str] = None
+    # SMTP
+    smtp_host: Optional[str] = None
+    smtp_port: Optional[int] = None
+    smtp_username: Optional[str] = None
+    smtp_password: Optional[str] = None
+    # SendGrid
+    sendgrid_api_key: Optional[str] = None
+    # Mailgun
+    mailgun_api_key: Optional[str] = None
+    mailgun_domain: Optional[str] = None
+
+
 class SendEmailRequest(BaseModel):
     to_email: str = Field(..., description="Recipient email address")
     subject: str = Field(..., description="Email subject")
     body: str = Field(..., description="Email body")
     provider: Optional[str] = Field("auto", description="Email provider: sendgrid, mailgun, smtp, or auto")
     html_body: Optional[str] = Field(None, description="Optional HTML body; if provided, email will be sent as multipart/alternative")
-    # Optional per-request provider config overrides
-    class EmailProviderConfig(BaseModel):
-        # Common From overrides
-        from_email: Optional[str] = None
-        from_name: Optional[str] = None
-        # SMTP
-        smtp_host: Optional[str] = None
-        smtp_port: Optional[int] = None
-        smtp_username: Optional[str] = None
-        smtp_password: Optional[str] = None
-        # SendGrid
-        sendgrid_api_key: Optional[str] = None
-        # Mailgun
-        mailgun_api_key: Optional[str] = None
-        mailgun_domain: Optional[str] = None
-
     provider_config: Optional[EmailProviderConfig] = Field(
         default=None,
         description="Optional email provider configuration overrides for this request"
@@ -168,3 +169,22 @@ class EmailAccountCreate(BaseModel):
     email: str = Field(..., description="Email address")
     provider: str = Field(..., description="Email provider")
     config: dict = Field(..., description="Provider-specific configuration")
+
+# Email Review Models
+class ReceivedEmail(BaseModel):
+    id: str
+    from_email: str
+    from_name: str
+    subject: str
+    received_at: str
+    body: str
+    is_read: bool
+    critique: Optional[str] = None
+
+class EmailCritiqueRequest(BaseModel):
+    email_id: str
+
+class EmailCritiqueResponse(BaseModel):
+    email_id: str
+    critique: str
+    success: bool

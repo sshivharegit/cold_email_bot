@@ -1,14 +1,23 @@
 import React, { useState } from 'react';
-import { Mail, Bot, Sun, Moon, Monitor, LogOut, User } from 'lucide-react';
+import { Mail, Bot, Sun, Moon, Monitor, LogOut, User, ArrowLeft } from 'lucide-react';
 
 interface HeaderProps {
   theme?: 'light' | 'dark' | 'system';
   onChangeTheme?: (t: 'light' | 'dark' | 'system') => void;
   user?: { email: string; full_name: string } | null;
   onLogout?: () => void;
+  onGoBack?: () => void;
+  showBackButton?: boolean;
 }
 
-export const Header: React.FC<HeaderProps> = ({ theme = 'system', onChangeTheme, user, onLogout }) => {
+export const Header: React.FC<HeaderProps> = ({ 
+  theme = 'system', 
+  onChangeTheme, 
+  user, 
+  onLogout, 
+  onGoBack, 
+  showBackButton = false 
+}) => {
   const [open, setOpen] = useState(false);
 
   const ThemeOption: React.FC<{ id: 'light'|'dark'|'system'; label: string; Icon: any }>= ({ id, label, Icon }) => (
@@ -28,6 +37,16 @@ export const Header: React.FC<HeaderProps> = ({ theme = 'system', onChangeTheme,
       <div className="w-full px-4 sm:px-6 lg:px-8">
         <div className="flex items-center justify-between h-16">
           <div className="flex items-center space-x-3">
+                    {showBackButton && (
+          <button
+            onClick={onGoBack}
+            className="flex items-center space-x-2 px-3 py-2 text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 rounded-lg transition-colors"
+            title="Go back"
+          >
+            <ArrowLeft className="w-4 h-4" />
+            <span className="hidden sm:inline">Back</span>
+          </button>
+        )}
             <div className="flex items-center justify-center w-10 h-10 bg-blue-600 rounded-lg">
               <Bot className="w-6 h-6 text-white" />
             </div>

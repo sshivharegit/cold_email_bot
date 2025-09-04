@@ -1,16 +1,14 @@
 import { useEffect, useState } from 'react';
-import { Loader2, CheckCircle } from 'lucide-react';
+import { Loader2, CheckCircle, Mail, Users, MessageSquare, UserCheck } from 'lucide-react';
 import { Header } from './components/Header';
-import { UserDetailsForm } from './components/UserDetailsForm';
-import { CSVUpload } from './components/CSVUpload';
-import { ActionButtons } from './components/ActionButtons';
-import { BatchView } from './components/BatchView';
 import { Sidebar } from './components/Sidebar';
 import { SettingsPanel } from './components/SettingsPanel';
-import { SingleProspectForm } from './components/SingleProspectForm';
-import { VariantPicker } from './components/VariantPicker';
 import { AuthPage } from './components/AuthPage';
-import { ManageEmailAccounts } from './components/ManageEmailAccounts';
+// Removed ManageEmailAccounts import - no longer needed
+// Removed TabbedInterface import - no longer needed
+import { SingleEmailSection } from './components/SingleEmailSection';
+import { BatchEmailSection } from './components/BatchEmailSection';
+import { ReviewEmailsSection } from './components/ReviewEmailsSection';
 import { UserDetails, Prospect, GeneratedEmail, ActionType } from './types';
 import { generateEmailAPI, batchGenerateEmailsAPI, sendBatchEmailsAPI, checkAuthStatus } from './api';
 
@@ -20,7 +18,7 @@ function App() {
   const [authUser, setAuthUser] = useState<{ email: string; full_name: string } | null>(null);
   const [hasRegisteredUser, setHasRegisteredUser] = useState(false);
   const [authLoading, setAuthLoading] = useState(true);
-  const [showManageAccounts, setShowManageAccounts] = useState(false);
+  // Removed showManageAccounts state - no longer needed
 
   const [userDetails, setUserDetails] = useState<UserDetails>({
     name: '',
@@ -41,7 +39,10 @@ function App() {
   const [batchKeptIdx, setBatchKeptIdx] = useState<number[]>([]);
   const [isProcessing, setIsProcessing] = useState(false);
   const [processingAction, setProcessingAction] = useState<ActionType>();
-  const [mode, setMode] = useState<'home'|'single'|'batch'|'settings'>('home');
+  const [mode, setMode] = useState<'home'|'single'|'batch'|'settings'|'review'>('home');
+  
+  // Add navigation history for back button functionality
+  const [navigationHistory, setNavigationHistory] = useState<string[]>(['home']);
   const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(false);
   // Theme: 'light' | 'dark' | 'system' with persistence
   const [theme, setTheme] = useState<'light' | 'dark' | 'system'>('system');
@@ -59,6 +60,14 @@ function App() {
   const [singleSelected, setSingleSelected] = useState<number | null>(null);
   const [isSendingSingle, setIsSendingSingle] = useState<boolean>(false);
   const [singleSent, setSingleSent] = useState<boolean>(false);
+  const [singleGenSuccess, setSingleGenSuccess] = useState<string>('');
+  
+  // Batch mode additional state
+  const [sendAllLoading, setSendAllLoading] = useState<boolean>(false);
+  const [sendAllSuccess, setSendAllSuccess] = useState<string>('');
+  const [currentAction, setCurrentAction] = useState<ActionType | null>(null);
+  
+  // Removed activeTab state - no longer needed for tabs
 
   const isFormValid = Boolean(
     userDetails.name && userDetails.company && userDetails.position &&
@@ -629,17 +638,41 @@ function App() {
   const handleAuthSuccess = (user: { email: string; full_name: string }) => {
     setAuthUser(user);
     setIsAuthenticated(true);
-    setShowManageAccounts(true);
+    setMode('home'); // Go directly to main dashboard
   };
 
   const handleLogout = () => {
     setIsAuthenticated(false);
     setAuthUser(null);
-    setShowManageAccounts(false);
+    setMode('home');
   };
 
-  const handleContinueToApp = () => {
-    setShowManageAccounts(false);
+  // Navigation functions for direct mode switching
+  const handleNavigateToSingle = () => {
+    setMode('single');
+    setNavigationHistory(prev => [...prev, 'single']);
+  };
+
+  const handleNavigateToBatch = () => {
+    setMode('batch');
+    setNavigationHistory(prev => [...prev, 'batch']);
+  };
+
+  const handleNavigateToSettings = () => {
+    setMode('settings');
+    setNavigationHistory(prev => [...prev, 'settings']);
+  };
+
+  // Back navigation function
+  const handleGoBack = () => {
+    if (navigationHistory.length > 1) {
+      const newHistory = [...navigationHistory];
+      newHistory.pop(); // Remove current
+      const previousPage = newHistory[newHistory.length - 1];
+      setNavigationHistory(newHistory);
+      
+      setMode(previousPage as 'home'|'single'|'batch'|'settings'|'review');
+    }
   };
 
   // Show loading screen while checking auth
@@ -664,16 +697,7 @@ function App() {
     );
   }
 
-  // Show manage accounts page after login
-  if (showManageAccounts && authUser) {
-    return (
-      <ManageEmailAccounts 
-        user={authUser}
-        onLogout={handleLogout}
-        onContinueToApp={handleContinueToApp}
-      />
-    );
-  }
+  // No more Email Account Management page - go directly to main app
 
   return (
     <div className="min-h-screen bg-gray-50 dark:bg-gray-900">
@@ -682,142 +706,107 @@ function App() {
         onChangeTheme={setTheme}
         user={authUser}
         onLogout={handleLogout}
+        onGoBack={handleGoBack}
+        showBackButton={navigationHistory.length > 1}
       />
       <div className="w-full px-4 sm:px-6 lg:px-8 py-6">
         <div className="flex">
           <Sidebar 
             mode={mode} 
-            onChange={setMode} 
+            onChange={(newMode) => {
+              setMode(newMode);
+              // Add to navigation history
+              setNavigationHistory(prev => [...prev, newMode]);
+            }} 
             collapsed={sidebarCollapsed} 
             onToggleCollapse={() => setSidebarCollapsed(v => !v)}
           />
           <main className="flex-1 pl-6">
-            <div className="space-y-8">
-              <div className="flex items-center justify-between">
-                <h1 className="text-2xl font-bold text-gray-900 dark:text-gray-100">{mode === 'home' ? 'Home' : mode === 'single' ? 'Single' : mode === 'batch' ? 'Batch' : 'Settings'}</h1>
-              </div>
-
-              {mode === 'home' && (
-                <UserDetailsForm 
-                  userDetails={userDetails} 
-                  onChange={setUserDetails} 
+            <div className="h-full">
+              {mode === 'settings' ? (
+                <div className="space-y-8">
+                  <div className="flex items-center justify-between">
+                    <h1 className="text-2xl font-bold text-gray-900 dark:text-gray-100">Settings</h1>
+                  </div>
+                  <SettingsPanel />
+                </div>
+              ) : mode === 'single' ? (
+                <SingleEmailSection
+                  userDetails={userDetails}
+                  setUserDetails={setUserDetails}
+                  singleProspect={singleProspect}
+                  setSingleProspect={setSingleProspect}
+                  singleVariants={singleVariants}
+                  setSingleVariants={setSingleVariants}
+                  isProcessing={isProcessing}
+                  onGenerateSingle={generateSingleVariants}
+                  genSuccess={singleGenSuccess}
                 />
-              )}
-
-              {(mode === 'single' || mode === 'batch') && (
-                <div className="bg-white dark:bg-gray-900 rounded-xl shadow-sm border border-gray-200 dark:border-gray-800 p-4">
-                  <p className="text-sm text-gray-600 dark:text-gray-400">
-                    Your profile details are managed on <span className="font-medium">Home</span>. Email sending settings are managed in <span className="font-medium">Settings</span>.
-                  </p>
-                </div>
-              )}
-
-              {mode === 'single' && (
+              ) : mode === 'batch' ? (
+                <BatchEmailSection
+                  userDetails={userDetails}
+                  setUserDetails={setUserDetails}
+                  prospects={prospects}
+                  setProspects={setProspects}
+                  generatedEmails={generatedEmails}
+                  setGeneratedEmails={setGeneratedEmails}
+                  currentAction={currentAction}
+                  setCurrentAction={setCurrentAction}
+                  onAction={handleAction}
+                  sendAllLoading={sendAllLoading}
+                  sendAllSuccess={sendAllSuccess}
+                />
+              ) : mode === 'home' ? (
                 <div className="space-y-6">
-                  <div>
-                    <h2 className="text-lg font-semibold text-gray-900 dark:text-gray-100">Receiver details</h2>
-                    <p className="text-sm text-gray-600 dark:text-gray-400">Fill in the recipient's name, email, company, and position to generate emails.</p>
+                  <div className="text-center">
+                    <h2 className="text-3xl font-bold text-gray-900 dark:text-gray-100 mb-4">
+                      Welcome to IceBreaker AI
+                    </h2>
+                    <p className="text-lg text-gray-600 dark:text-gray-400 mb-8">
+                      Choose an option from the sidebar to get started
+                    </p>
                   </div>
-                  <SingleProspectForm value={singleProspect} onChange={setSingleProspect} />
-                  <div className="flex items-center space-x-3">
-                    <button 
-                      onClick={generateSingleVariants} 
-                      disabled={isProcessing || !isFormValid || !singleProspect.email || !singleProspect.name} 
-                      className="inline-flex items-center space-x-2 px-4 py-2 bg-blue-600 text-white rounded-lg disabled:opacity-50"
-                    >
-                      {isProcessing ? (
-                        <>
-                          <Loader2 className="w-4 h-4 animate-spin" />
-                          <span>Generating...</span>
-                        </>
-                      ) : (
-                        <span>{singleVariants.length ? 'Refresh variants' : 'Generate variants'}</span>
-                      )}
-                    </button>
-                    {singleSelected !== null && (
-                      <button onClick={sendSingleSelected} disabled={isSendingSingle} className="inline-flex items-center space-x-2 px-4 py-2 bg-green-600 text-white rounded-lg disabled:opacity-50">
-                        {isSendingSingle ? (
-                          <>
-                            <Loader2 className="w-4 h-4 animate-spin" />
-                            <span>Sending...</span>
-                          </>
-                        ) : (
-                          <>
-                            {singleSent ? <CheckCircle className="w-4 h-4 text-white" /> : null}
-                            <span>{singleSent ? 'Sent!' : 'Send selected'}</span>
-                          </>
-                        )}
+                  
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                    <div className="bg-white dark:bg-gray-900 rounded-xl shadow-sm border border-gray-200 dark:border-gray-800 p-6 text-center">
+                      <UserCheck className="w-12 h-12 text-blue-600 mx-auto mb-4" />
+                      <h3 className="text-xl font-semibold text-gray-900 dark:text-gray-100 mb-2">Single Email</h3>
+                      <p className="text-gray-600 dark:text-gray-400 mb-4">Generate personalized emails for individual prospects</p>
+                      <button
+                        onClick={() => setMode('single')}
+                        className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg transition-colors"
+                      >
+                        Get Started
                       </button>
-                    )}
+                    </div>
+                    
+                    <div className="bg-white dark:bg-gray-900 rounded-xl shadow-sm border border-gray-200 dark:border-gray-800 p-6 text-center">
+                      <Users className="w-12 h-12 text-green-600 mx-auto mb-4" />
+                      <h3 className="text-xl font-semibold text-gray-900 dark:text-gray-100 mb-2">Batch Campaign</h3>
+                      <p className="text-gray-600 dark:text-gray-400 mb-4">Upload CSV and generate emails at scale</p>
+                      <button
+                        onClick={() => setMode('batch')}
+                        className="bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-lg transition-colors"
+                      >
+                        Get Started
+                      </button>
+                    </div>
+                    
+                    <div className="bg-white dark:bg-gray-900 rounded-xl shadow-sm border border-gray-200 dark:border-gray-800 p-6 text-center">
+                      <MessageSquare className="w-12 h-12 text-purple-600 mx-auto mb-4" />
+                      <h3 className="text-xl font-semibold text-gray-900 dark:text-gray-100 mb-2">Review Emails</h3>
+                      <p className="text-gray-600 dark:text-gray-400 mb-4">Analyze and critique received emails</p>
+                      <button
+                        onClick={() => setMode('review')}
+                        className="bg-purple-600 hover:bg-purple-700 text-white px-4 py-2 rounded-lg transition-colors"
+                      >
+                        Get Started
+                      </button>
+                    </div>
                   </div>
-                  
-                  {/* Status indicator for single mode */}
-                  {isProcessing && (
-                    <div className="flex items-center space-x-2 text-blue-600">
-                      <Loader2 className="w-4 h-4 animate-spin" />
-                      <span className="text-sm">Generating email variants...</span>
-                    </div>
-                  )}
-                  
-                  {!isProcessing && singleVariants.length > 0 && (
-                    <div className="flex items-center space-x-2 text-green-600">
-                      <CheckCircle className="w-4 h-4" />
-                      <span className="text-sm">{singleVariants.length} variants generated successfully</span>
-                    </div>
-                  )}
-
-                  {singleVariants.length > 0 && (
-                    <VariantPicker 
-                      variants={singleVariants}
-                      selectedIndex={singleSelected}
-                      onSelect={setSingleSelected}
-                      onRefresh={generateSingleVariants}
-                      signature={buildSignature(userDetails)}
-                      toHtml={(text: string) => buildHtmlEmail(stripTextSignature(userDetails, text), userDetails)}
-                      editable
-                      onUpdate={handleUpdateSingleVariant}
-                    />
-                  )}
                 </div>
-              )}
-
-              {mode === 'batch' && (
-                <>
-                  <CSVUpload onProspectsLoaded={setProspects} prospects={prospects} />
-                  <ActionButtons 
-                    onAction={handleAction}
-                    hasProspects={prospects.length > 0 && isFormValid}
-                    isProcessing={isProcessing}
-                    processingAction={processingAction}
-                  />
-                  {generatedEmails.length > 0 && (
-                    <BatchView 
-                      emails={generatedEmails}
-                      onSendAll={handleSendAll}
-                      showSendButton={true}
-                      onUpdateEmail={handleUpdateEmail}
-                      selectedVariantIndex={batchSelectedIdx}
-                      keptVariantIndex={batchKeptIdx}
-                      onPrevVariant={handlePrevVariant}
-                      onNextVariant={handleNextVariant}
-                      onRefreshVariants={handleRefreshVariants}
-                      totalVariants={batchVariants.map(v => v.length)}
-                      onSelectVariant={handleSelectVariant}
-                      isSendingAll={isSending}
-                      sendResult={lastSendResult || undefined}
-                    />
-                  )}
-                </>
-              )}
-
-              {mode === 'home' && (
-                <div className="text-gray-700 dark:text-gray-300">
-                  <p>Select "Single" to generate and choose among variants for one prospect, or "Batch" to upload a CSV and generate at scale.</p>
-                </div>
-              )}
-
-              {mode === 'settings' && (
-                <SettingsPanel />
+              ) : (
+                <ReviewEmailsSection />
               )}
             </div>
           </main>
