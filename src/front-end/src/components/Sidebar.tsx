@@ -1,15 +1,15 @@
 import React from 'react';
-import { Home, UserCheck, Layers, Settings as SettingsIcon, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Home, UserCheck, Layers, Settings as SettingsIcon, ChevronLeft, ChevronRight, MessageSquare } from 'lucide-react';
 
 interface SidebarProps {
-  mode: 'home' | 'single' | 'batch' | 'settings';
-  onChange: (m: 'home' | 'single' | 'batch' | 'settings') => void;
+  mode: 'home' | 'single' | 'batch' | 'settings' | 'review';
+  onChange: (m: 'home' | 'single' | 'batch' | 'settings' | 'review') => void;
   collapsed?: boolean;
   onToggleCollapse?: () => void;
 }
 
 export const Sidebar: React.FC<SidebarProps> = ({ mode, onChange, collapsed = false, onToggleCollapse }) => {
-  const Item: React.FC<{ id: 'home' | 'single' | 'batch' | 'settings'; label: string; Icon: any }>= ({ id, label, Icon }) => (
+  const Item: React.FC<{ id: 'home' | 'single' | 'batch' | 'settings' | 'review'; label: string; Icon: any }>= ({ id, label, Icon }) => (
     <button
       onClick={() => onChange(id)}
       title={label}
@@ -40,6 +40,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ mode, onChange, collapsed = fa
       <Item id="home" label="Home" Icon={Home} />
       <Item id="single" label="Single" Icon={UserCheck} />
       <Item id="batch" label="Batch" Icon={Layers} />
+      <Item id="review" label="Review" Icon={MessageSquare} />
       <Item id="settings" label="Settings" Icon={SettingsIcon} />
     </aside>
   );

@@ -1,0 +1,56 @@
+#!/bin/bash
+
+echo "🚀 Gmail Integration Setup for Cold Email Bot"
+echo "=============================================="
+echo ""
+
+echo "📋 Prerequisites:"
+echo "• Google account with Gmail"
+echo "• 5 minutes of your time"
+echo ""
+
+echo "🔧 Step-by-Step Setup:"
+echo ""
+echo "1. Go to Google Cloud Console:"
+echo "   https://console.cloud.google.com/"
+echo ""
+
+echo "2. Create a new project:"
+echo "   • Click 'Select a project' → 'New Project'"
+echo "   • Name: 'Cold Email Bot'"
+echo "   • Click 'Create'"
+echo ""
+
+echo "3. Enable Gmail API:"
+echo "   • Go to 'APIs & Services' → 'Library'"
+echo "   • Search for 'Gmail API'"
+echo "   • Click 'Enable'"
+echo ""
+
+echo "4. Create OAuth 2.0 credentials:"
+echo "   • Go to 'APIs & Services' → 'Credentials'"
+echo "   • Click 'Create Credentials' → 'OAuth 2.0 Client IDs'"
+echo "   • Application type: 'Web application'"
+echo "   • Name: 'Cold Email Bot Web Client'"
+echo "   • Authorized redirect URIs: http://localhost:8000/gmail/callback"
+echo "   • Click 'Create'"
+echo ""
+
+echo "5. Copy your credentials to .env file:"
+echo "   • Copy the Client ID and Client Secret"
+echo "   • Add them to your .env file:"
+echo ""
+echo "   GMAIL_CLIENT_ID=your_client_id_here"
+echo "   GMAIL_CLIENT_SECRET=your_client_secret_here"
+echo ""
+
+echo "6. Restart your backend server and test:"
+echo "   • Go to Review section in your app"
+echo "   • Click 'Connect Gmail'"
+echo "   • Authorize in the popup window"
+echo ""
+
+echo "✅ Setup complete! You can now review real emails from your Gmail inbox."
+echo ""
+echo "📚 For detailed instructions, see: GMAIL_QUICK_SETUP.md"
+echo "🆘 For troubleshooting, check the setup guide above."

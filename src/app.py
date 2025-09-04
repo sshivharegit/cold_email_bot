@@ -1,14 +1,30 @@
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
-from starlette.responses import FileResponse
 from fastapi.responses import JSONResponse
-
-from .models import GenerationRequest, GenerationResponse, UserRegister, UserLogin, AuthResponse, EmailAccount, EmailAccountCreate
-from .agents.pipeline import generate_emails
-
-
+from starlette.responses import FileResponse
 from pathlib import Path
+import asyncio
+import os
+import hashlib
+import httpx
+from typing import Dict, Any
+
+# Import all models
+from .models import (
+    GenerationRequest, GenerationResponse, UserRegister, UserLogin, AuthResponse,
+    EmailAccount, EmailAccountCreate, ReceivedEmail, EmailCritiqueRequest, EmailCritiqueResponse,
+    BatchEmailRequest, BatchEmailResponse, SendEmailRequest, SendEmailResponse,
+    SendBatchEmailsRequest, SendBatchEmailsResponse, BulkAutomationRequest, BulkAutomationResponse
+)
+
+# Import other modules
+from .agents.pipeline import generate_emails
+from .mock_inbox_data import get_mock_emails, get_email_by_id, update_email_critique
+from .utils.email_sender import email_sender
+from .config import SENDGRID_API_KEY, MAILGUN_API_KEY, MAILGUN_DOMAIN, SMTP_HOST, SMTP_USERNAME, FROM_EMAIL
+
+# Project paths
 PROJECT_ROOT = Path(__file__).resolve().parent
 FRONTEND_DIR = PROJECT_ROOT / "front-end"
 DIST_DIR = FRONTEND_DIR / "dist"
@@ -59,8 +75,7 @@ async def root_index():
     return {"message": "Frontend not built. Use /docs to call the API."}
 
 
-from .models import BatchEmailRequest, BatchEmailResponse
-import asyncio
+
 
 @app.post("/batch_generate_emails", response_model=BatchEmailResponse)
 async def batch_generate_emails(request: BatchEmailRequest) -> BatchEmailResponse:
@@ -103,8 +118,7 @@ async def batch_generate_emails(request: BatchEmailRequest) -> BatchEmailRespons
     )
 
 
-from .models import SendEmailRequest, SendEmailResponse, SendBatchEmailsRequest, SendBatchEmailsResponse
-from .utils.email_sender import email_sender
+
 
 @app.post("/send_email", response_model=SendEmailResponse)
 async def send_email(request: SendEmailRequest) -> SendEmailResponse:
@@ -181,7 +195,7 @@ async def send_batch_emails(request: SendBatchEmailsRequest) -> SendBatchEmailsR
     )
 
 
-from .models import BulkAutomationRequest, BulkAutomationResponse
+
 
 @app.post("/bulk_automation", response_model=BulkAutomationResponse)
 async def bulk_automation(request: BulkAutomationRequest) -> BulkAutomationResponse:
@@ -293,7 +307,6 @@ async def bulk_automation(request: BulkAutomationRequest) -> BulkAutomationRespo
     )
 
 # ----- Settings: Environment Variables -----
-from typing import Dict, Any
 
 def _read_env_example_keys() -> list[str]:
     keys: list[str] = []
@@ -525,6 +538,8 @@ async def check_auth_status():
         "user_email": USER_EMAIL if has_user else None
     }
 
+
+
 # ----- Email Account Management -----
 @app.get("/email-accounts")
 async def get_email_accounts():
@@ -566,4 +581,209 @@ async def get_email_accounts():
     
     return {"accounts": accounts}
 
-from .config import SENDGRID_API_KEY, MAILGUN_API_KEY, MAILGUN_DOMAIN, SMTP_HOST, SMTP_USERNAME, FROM_EMAIL
+# Email Review Endpoints
+@app.get("/inbox", response_model=list[ReceivedEmail])
+async def get_inbox():
+    """Get all received emails from mock data"""
+    try:
+        emails = get_mock_emails()
+        return emails
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Failed to fetch emails: {str(e)}")
+
+@app.get("/inbox/{email_id}", response_model=ReceivedEmail)
+async def get_email(email_id: str):
+    """Get a specific email by ID"""
+    email = get_email_by_id(email_id)
+    if not email:
+        raise HTTPException(status_code=404, detail="Email not found")
+    return email
+
+@app.post("/inbox/{email_id}/critique", response_model=EmailCritiqueResponse)
+async def critique_email(email_id: str, request: dict = None):
+    """Generate AI critique for a specific email"""
+    from .utils.llm import llm_chat
+    
+    try:
+        # If request body is provided, use it (for Gmail emails)
+        if request:
+            subject = request.get('subject', 'No Subject')
+            body = request.get('body', 'No content')
+            from_email = request.get('from', 'Unknown')
+            from_name = request.get('fromName', 'Unknown')
+            
+            user_prompt = f"""
+Please provide a short, professional critique of this email. Focus on:
+- Tone and professionalism
+- Clarity and structure
+- Grammar and writing quality
+- Overall effectiveness
+
+From: {from_name} <{from_email}>
+Subject: {subject}
+Email Body:
+{body}
+
+Provide a concise critique (2-3 sentences) with specific feedback and suggestions for improvement if needed.
+"""
+        else:
+            # Get the email from mock data
+            email = get_email_by_id(email_id)
+            if not email:
+                raise HTTPException(status_code=404, detail="Email not found")
+            
+            # Extract email content - handle both dict and object access
+            subject = email.get('subject') if isinstance(email, dict) else getattr(email, 'subject', 'No Subject')
+            body = email.get('body') if isinstance(email, dict) else getattr(email, 'body', 'No content')
+            
+            user_prompt = f"""
+Please provide a short, professional critique of this email. Focus on:
+- Tone and professionalism
+- Clarity and structure
+- Grammar and writing quality
+- Overall effectiveness
+
+Email Subject: {subject}
+Email Body:
+{body}
+
+Provide a concise critique (2-3 sentences) with specific feedback and suggestions for improvement if needed.
+"""
+            
+        # Generate critique using LLM
+        system_prompt = "You are an expert email communication analyst. Provide professional, constructive feedback on business emails."
+        critique = await llm_chat(system_prompt, user_prompt)
+        
+        # Update the email with the critique (only for mock data)
+        if not request and isinstance(email, dict):
+            update_email_critique(email_id, critique)
+        
+        return EmailCritiqueResponse(
+            email_id=email_id,
+            critique=critique,
+            success=True
+        )
+        
+    except Exception as e:
+        print(f"Error in critique_email: {str(e)}")  # Add logging
+        raise HTTPException(status_code=500, detail=f"Failed to generate critique: {str(e)}")
+
+# Gmail OAuth2 Endpoints
+@app.get("/gmail/auth")
+async def gmail_auth():
+    """Generate Gmail OAuth2 authorization URL"""
+    try:
+        from .services.gmail_simple import get_gmail_service
+        
+        gmail_service = get_gmail_service()
+        
+        # Simple OAuth2 flow - redirect to Google
+        auth_url = f"https://accounts.google.com/o/oauth2/v2/auth?client_id={gmail_service.client_id}&redirect_uri=http://localhost:8000/gmail/callback&scope=https://www.googleapis.com/auth/gmail.readonly&response_type=code&access_type=offline"
+        
+        return {"auth_url": auth_url}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Failed to generate auth URL: {str(e)}")
+
+@app.get("/gmail/callback")
+async def gmail_callback(code: str):
+    """Handle Gmail OAuth2 callback"""
+    try:
+        from .services.gmail_simple import get_gmail_service
+        
+        gmail_service = get_gmail_service()
+        
+        # Exchange code for tokens
+        token_url = "https://oauth2.googleapis.com/token"
+        data = {
+            'client_id': gmail_service.client_id,
+            'client_secret': gmail_service.client_secret,
+            'code': code,
+            'grant_type': 'authorization_code',
+            'redirect_uri': 'http://localhost:8000/gmail/callback'
+        }
+        
+        async with httpx.AsyncClient() as client:
+            response = await client.post(token_url, data=data)
+            print(f"Token exchange response status: {response.status_code}")
+            response.raise_for_status()
+            tokens = response.json()
+            
+            print(f"Received tokens: access_token={bool(tokens.get('access_token'))}, refresh_token={bool(tokens.get('refresh_token'))}")
+            
+            # Set tokens in service
+            gmail_service.set_tokens(
+                tokens.get('access_token'),
+                tokens.get('refresh_token')
+            )
+            
+            return {
+                "success": True,
+                "message": "Gmail connected successfully",
+                "access_token": tokens.get('access_token'),
+                "refresh_token": tokens.get('refresh_token')
+            }
+            
+    except Exception as e:
+        print(f"OAuth callback error: {str(e)}")
+        raise HTTPException(status_code=500, detail=f"OAuth callback failed: {str(e)}")
+
+@app.get("/gmail/status")
+async def get_gmail_status():
+    """Check Gmail connection status"""
+    try:
+        from .services.gmail_simple import get_gmail_service
+        
+        gmail_service = get_gmail_service()
+        
+        return {
+            "connected": gmail_service.is_authenticated(),
+            "has_access_token": bool(gmail_service.access_token),
+            "has_refresh_token": bool(gmail_service.refresh_token)
+        }
+        
+    except Exception as e:
+        return {
+            "connected": False,
+            "error": str(e)
+        }
+
+@app.post("/gmail/disconnect")
+async def disconnect_gmail():
+    """Disconnect Gmail service"""
+    try:
+        from .services.gmail_simple import get_gmail_service
+        
+        gmail_service = get_gmail_service()
+        gmail_service.disconnect()
+        
+        return {
+            "success": True,
+            "message": "Gmail disconnected successfully"
+        }
+        
+    except Exception as e:
+        return {
+            "success": False,
+            "error": str(e)
+        }
+
+@app.get("/gmail/inbox")
+async def get_gmail_inbox():
+    """Get emails from Gmail inbox"""
+    try:
+        from .services.gmail_simple import get_gmail_service
+        
+        gmail_service = get_gmail_service()
+        
+        if not gmail_service.is_authenticated():
+            raise HTTPException(status_code=401, detail="Gmail not authenticated")
+            
+        emails = await gmail_service.get_inbox_emails(50)
+        return emails
+        
+    except Exception as e:
+        print(f"Error in get_gmail_inbox: {str(e)}")
+        raise HTTPException(status_code=500, detail=f"Failed to fetch Gmail inbox: {str(e)}")
+
+# Mount static files for frontend
+app.mount("/", StaticFiles(directory=DIST_DIR, html=True), name="static")

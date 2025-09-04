@@ -37,4 +37,10 @@ FROM_NAME = get_env("FROM_NAME", "Your Company")
 USER_EMAIL = get_env("USER_EMAIL")
 USER_PASSWORD = get_env("USER_PASSWORD")
 USER_FULL_NAME = get_env("USER_FULL_NAME")
-SESSION_SECRET = get_env("SESSION_SECRET", "your-secret-key-change-in-production")
+
+# Gmail Configuration
+GMAIL_CLIENT_ID = get_env("GMAIL_CLIENT_ID", "")
+GMAIL_CLIENT_SECRET = get_env("GMAIL_CLIENT_SECRET", "")
+
+
+

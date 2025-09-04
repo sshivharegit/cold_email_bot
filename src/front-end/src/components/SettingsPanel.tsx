@@ -1,5 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { getEnvVars, saveEnvVars } from '../api';
+import { EmailProviderHelp } from './EmailProviderHelp';
+import { detectProviderFromApiKey, getModelsForProvider, getProviderDisplayName } from '../utils/modelOptions';
 
 type EmailProvider = 'smtp' | 'sendgrid' | 'mailgun';
 
@@ -30,6 +32,11 @@ export const SettingsPanel: React.FC = () => {
   // LLM
   const [llmKey, setLlmKey] = useState('');
   const [model, setModel] = useState('');
+  
+  // Detect provider from API key
+  const detectedProvider = detectProviderFromApiKey(llmKey);
+  const availableModels = getModelsForProvider(detectedProvider);
+  const providerDisplayName = getProviderDisplayName(detectedProvider);
 
   const read = (k: string) => envItems[k] ?? '';
 
@@ -195,10 +202,13 @@ export const SettingsPanel: React.FC = () => {
           </div>
 
           <div>
-            <label className="block text-sm font-medium mb-2">Email Provider</label>
+            <div className="flex items-center space-x-2 mb-2">
+              <label className="block text-sm font-medium">Email Provider</label>
+              <EmailProviderHelp provider={provider} />
+            </div>
             <div className="flex gap-2">
               <select value={provider} onChange={e=>setProvider(e.target.value as EmailProvider)} className="px-3 py-2 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-950 text-sm text-gray-900 dark:text-gray-100">
-                <option value="smtp">SMTP</option>
+                <option value="smtp">SMTP / Gmail</option>
                 <option value="sendgrid">SendGrid</option>
                 <option value="mailgun">Mailgun</option>
               </select>
@@ -211,17 +221,56 @@ export const SettingsPanel: React.FC = () => {
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             <div>
               <label className="block text-sm font-medium mb-1">LLM API Key</label>
-              <input type="password" value={llmKey} onChange={e=>setLlmKey(e.target.value)} className="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-950 text-sm text-gray-900 dark:text-gray-100 placeholder-gray-400 dark:placeholder-gray-500" placeholder="key for OpenAI/Anthropic/Gemini/etc." />
-              <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">Used for any supported provider via LiteLLM. We'll map it to all provider keys.</p>
+              <input type="password" value={llmKey} onChange={e=>setLlmKey(e.target.value)} className="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-950 text-sm text-gray-900 dark:text-gray-100 placeholder-gray-400 dark:placeholder-gray-500" placeholder="Enter your API key" />
             </div>
             <div>
-              <label className="block text-sm font-medium mb-1">Model</label>
-              <input type="text" value={model} onChange={e=>setModel(e.target.value)} className="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-950 text-sm text-gray-900 dark:text-gray-100 placeholder-gray-400 dark:placeholder-gray-500" placeholder="gpt-4o-mini or groq/llama3-8b-8192" />
+              <label className="block text-sm font-medium mb-1">
+                Model
+                {detectedProvider !== 'unknown' && (
+                  <span className="ml-2 text-xs text-gray-500 dark:text-gray-400">
+                    ({providerDisplayName})
+                  </span>
+                )}
+              </label>
+              {availableModels.length > 0 ? (
+                <select 
+                  value={model} 
+                  onChange={e => setModel(e.target.value)}
+                  className="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-950 text-sm text-gray-900 dark:text-gray-100"
+                >
+                  <option value="">Select a model...</option>
+                  {availableModels.map((modelOption) => (
+                    <option key={modelOption.value} value={modelOption.value}>
+                      {modelOption.label}
+                      {modelOption.description && ` - ${modelOption.description}`}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <div className="space-y-2">
+                  <input 
+                    type="text" 
+                    value={model} 
+                    onChange={e => setModel(e.target.value)} 
+                    className="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-950 text-sm text-gray-900 dark:text-gray-100 placeholder-gray-400 dark:placeholder-gray-500" 
+                    placeholder="Enter model name manually"
+                  />
+                  {detectedProvider === 'unknown' && llmKey && (
+                    <p className="text-xs text-amber-600 dark:text-amber-400">
+                      ⚠️ API key format not recognized. Please enter the model name manually.
+                    </p>
+                  )}
+                  {!llmKey && (
+                    <p className="text-xs text-gray-500 dark:text-gray-400">
+                      Enter your API key above to see available models.
+                    </p>
+                  )}
+                </div>
+              )}
             </div>
           </div>
         </div>
       )}
-      <p className="text-xs text-gray-500 dark:text-gray-400 mt-4">Values are saved to the server's .env file.</p>
     </div>
   );
 };
