@@ -8,6 +8,7 @@ import asyncio
 import os
 import hashlib
 import httpx
+from datetime import datetime
 from typing import Dict, Any
 
 # Import all models
@@ -15,7 +16,10 @@ from .models import (
     GenerationRequest, GenerationResponse, UserRegister, UserLogin, AuthResponse,
     EmailAccount, EmailAccountCreate, ReceivedEmail, EmailCritiqueRequest, EmailCritiqueResponse,
     BatchEmailRequest, BatchEmailResponse, SendEmailRequest, SendEmailResponse,
-    SendBatchEmailsRequest, SendBatchEmailsResponse, BulkAutomationRequest, BulkAutomationResponse
+    SendBatchEmailsRequest, SendBatchEmailsResponse, BulkAutomationRequest, BulkAutomationResponse,
+    # New analytics models
+    EnhancedGenerationRequest, EnhancedGenerationResponse, TrackEmailEventRequest,
+    AnalyticsQueryRequest, AnalyticsResponse, EmailTracking, CampaignAnalytics, AnalyticsDashboard
 )
 
 # Import other modules
@@ -23,6 +27,10 @@ from .agents.pipeline import generate_emails
 from .mock_inbox_data import get_mock_emails, get_email_by_id, update_email_critique
 from .utils.email_sender import email_sender
 from .config import SENDGRID_API_KEY, MAILGUN_API_KEY, MAILGUN_DOMAIN, SMTP_HOST, SMTP_USERNAME, FROM_EMAIL
+
+# Import new services
+from .services.analytics_storage import analytics_storage
+from .agents.enhanced_research import run_enhanced_research_agent
 
 # Project paths
 PROJECT_ROOT = Path(__file__).resolve().parent
@@ -784,6 +792,293 @@ async def get_gmail_inbox():
     except Exception as e:
         print(f"Error in get_gmail_inbox: {str(e)}")
         raise HTTPException(status_code=500, detail=f"Failed to fetch Gmail inbox: {str(e)}")
+
+# === NEW ANALYTICS & ENHANCED FEATURES ENDPOINTS ===
+
+@app.post("/generate_email_enhanced", response_model=EnhancedGenerationResponse)
+async def generate_email_enhanced(request: EnhancedGenerationRequest) -> JSONResponse:
+    """
+    Enhanced email generation with optional analytics tracking and advanced research
+    """
+    try:
+        # Create campaign if specified
+        campaign_id = request.campaign_id
+        if request.track_performance and not campaign_id:
+            campaign_name = f"Campaign {datetime.now().strftime('%Y-%m-%d %H:%M')}"
+            campaign_id = analytics_storage.create_campaign(campaign_name)
+        
+        # Choose research method based on request
+        if request.enable_enhanced_research:
+            # Use enhanced research
+            enhanced_research = await run_enhanced_research_agent(request.profile, [str(u) for u in request.links])
+            research_summary = enhanced_research.basic_research
+        else:
+            # Use basic research (existing functionality)
+            from .agents.research import run_research_agent
+            research_summary = await run_research_agent(request.profile, [str(u) for u in request.links])
+            enhanced_research = None
+        
+        # Generate email variants (using existing writer agent)
+        from .agents.writer import run_writer_agent
+        from .agents.critic import run_critic_agent
+        
+        variants = await run_writer_agent(
+            request.profile,
+            research_summary,
+            request.num_variants,
+            request.tone,
+            request.length,
+            request.call_to_action,
+        )
+        
+        # Add critic if requested
+        if request.include_critic:
+            critiques = await asyncio.gather(
+                *[run_critic_agent(request.profile, research_summary, v) for v in variants]
+            )
+            for i, critique in enumerate(critiques):
+                variants[i].critique = critique
+        
+        # Convert to enhanced variants with optional tracking
+        enhanced_variants = []
+        for variant in variants:
+            enhanced_variant = {
+                'subject': variant.subject,
+                'body': variant.body,
+                'framework': variant.framework,
+                'critique': variant.critique,
+                'personalization_elements': []
+            }
+            
+            # Add tracking ID if requested
+            if request.track_performance and request.profile.email:
+                tracking_id = analytics_storage.create_email_tracking(
+                    request.profile.email,
+                    variant.subject,
+                    campaign_id
+                )
+                enhanced_variant['tracking_id'] = tracking_id
+            
+            # Add personalization elements from enhanced research
+            if enhanced_research and enhanced_research.personalization_opportunities:
+                enhanced_variant['personalization_elements'] = enhanced_research.personalization_opportunities[:3]
+            
+            enhanced_variants.append(enhanced_variant)
+        
+        # Build response
+        response_data = {
+            'research_summary': research_summary,
+            'variants': enhanced_variants,
+            'campaign_id': campaign_id,
+            'generation_metadata': {
+                'enhanced_research_enabled': request.enable_enhanced_research,
+                'tracking_enabled': request.track_performance,
+                'generated_at': datetime.now().isoformat()
+            }
+        }
+        
+        # Add enhanced research if available
+        if enhanced_research:
+            response_data['enhanced_research'] = enhanced_research.model_dump()
+        
+        return JSONResponse(content=response_data)
+        
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+@app.post("/analytics/track-event")
+async def track_email_event(request: TrackEmailEventRequest) -> AnalyticsResponse:
+    """Track email events (opens, clicks, replies, etc.)"""
+    try:
+        analytics_storage.add_email_event(
+            request.tracking_id,
+            request.event_type,
+            request.metadata
+        )
+        
+        # Update campaign stats if tracking belongs to a campaign
+        tracking = analytics_storage.get_email_tracking(request.tracking_id)
+        if tracking and tracking.campaign_id:
+            analytics_storage.update_campaign_stats(tracking.campaign_id)
+        
+        return AnalyticsResponse(
+            success=True,
+            data={'event_recorded': True},
+            message=f"Event '{request.event_type}' tracked successfully"
+        )
+    except Exception as e:
+        return AnalyticsResponse(
+            success=False,
+            data={},
+            message=f"Failed to track event: {str(e)}"
+        )
+
+
+@app.get("/analytics/dashboard")
+async def get_analytics_dashboard(days: int = 30) -> AnalyticsResponse:
+    """Get analytics dashboard data"""
+    try:
+        dashboard_data = analytics_storage.get_dashboard_data(days)
+        return AnalyticsResponse(
+            success=True,
+            data=dashboard_data.model_dump(),
+            message="Dashboard data retrieved successfully"
+        )
+    except Exception as e:
+        return AnalyticsResponse(
+            success=False,
+            data={},
+            message=f"Failed to get dashboard data: {str(e)}"
+        )
+
+
+@app.get("/analytics/campaign/{campaign_id}")
+async def get_campaign_analytics(campaign_id: str) -> AnalyticsResponse:
+    """Get analytics for a specific campaign"""
+    try:
+        campaign = analytics_storage.get_campaign(campaign_id)
+        if not campaign:
+            return AnalyticsResponse(
+                success=False,
+                data={},
+                message="Campaign not found"
+            )
+        
+        # Update stats before returning
+        analytics_storage.update_campaign_stats(campaign_id)
+        updated_campaign = analytics_storage.get_campaign(campaign_id)
+        
+        return AnalyticsResponse(
+            success=True,
+            data=updated_campaign.model_dump(),
+            message="Campaign analytics retrieved successfully"
+        )
+    except Exception as e:
+        return AnalyticsResponse(
+            success=False,
+            data={},
+            message=f"Failed to get campaign analytics: {str(e)}"
+        )
+
+
+@app.get("/analytics/campaigns")
+async def get_all_campaigns() -> AnalyticsResponse:
+    """Get all campaigns"""
+    try:
+        campaigns = analytics_storage.get_all_campaigns()
+        return AnalyticsResponse(
+            success=True,
+            data={'campaigns': [c.model_dump() for c in campaigns]},
+            message="All campaigns retrieved successfully"
+        )
+    except Exception as e:
+        return AnalyticsResponse(
+            success=False,
+            data={},
+            message=f"Failed to get campaigns: {str(e)}"
+        )
+
+
+@app.get("/analytics/prospect/{prospect_email}")
+async def get_prospect_analytics(prospect_email: str) -> AnalyticsResponse:
+    """Get analytics for a specific prospect"""
+    try:
+        tracking_records = analytics_storage.get_tracking_by_prospect(prospect_email)
+        return AnalyticsResponse(
+            success=True,
+            data={'tracking_records': [r.model_dump() for r in tracking_records]},
+            message="Prospect analytics retrieved successfully"
+        )
+    except Exception as e:
+        return AnalyticsResponse(
+            success=False,
+            data={},
+            message=f"Failed to get prospect analytics: {str(e)}"
+        )
+
+
+@app.post("/analytics/cleanup")
+async def cleanup_old_analytics(days: int = 90) -> AnalyticsResponse:
+    """Clean up old analytics data"""
+    try:
+        analytics_storage.cleanup_old_data(days)
+        return AnalyticsResponse(
+            success=True,
+            data={'cleaned_days': days},
+            message=f"Analytics data older than {days} days cleaned up"
+        )
+    except Exception as e:
+        return AnalyticsResponse(
+            success=False,
+            data={},
+            message=f"Failed to cleanup analytics: {str(e)}"
+        )
+
+
+# === EMAIL TRACKING ENDPOINTS ===
+
+@app.get("/track/click/{tracking_id}")
+async def track_email_click(tracking_id: str, url: str):
+    """
+    Email click tracking endpoint.
+    Logs the click event and redirects to the original URL.
+    """
+    try:
+        # Log the click event
+        analytics_storage.add_email_event(tracking_id, 'clicked', {'url': url})
+        
+        # Update campaign stats
+        tracking = analytics_storage.get_email_tracking(tracking_id)
+        if tracking and tracking.campaign_id:
+            analytics_storage.update_campaign_stats(tracking.campaign_id)
+        
+        # Redirect to original URL
+        from starlette.responses import RedirectResponse
+        return RedirectResponse(url=url, status_code=302)
+        
+    except Exception as e:
+        # If tracking fails, still redirect to the original URL
+        from starlette.responses import RedirectResponse
+        return RedirectResponse(url=url, status_code=302)
+
+
+@app.get("/track/open/{tracking_id}")
+async def track_email_open(tracking_id: str):
+    """
+    Email open tracking pixel endpoint.
+    Returns a 1x1 transparent pixel and logs the open event.
+    """
+    try:
+        # Log the open event
+        analytics_storage.add_email_event(tracking_id, 'opened')
+        
+        # Update campaign stats
+        tracking = analytics_storage.get_email_tracking(tracking_id)
+        if tracking and tracking.campaign_id:
+            analytics_storage.update_campaign_stats(tracking.campaign_id)
+        
+        # Return 1x1 transparent PNG pixel
+        import base64
+        pixel_data = base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=')
+        
+        from starlette.responses import Response
+        return Response(
+            content=pixel_data,
+            media_type="image/png",
+            headers={
+                "Cache-Control": "no-cache, no-store, must-revalidate",
+                "Pragma": "no-cache",
+                "Expires": "0"
+            }
+        )
+    except Exception as e:
+        # Return pixel even if tracking fails
+        import base64
+        pixel_data = base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=')
+        from starlette.responses import Response
+        return Response(content=pixel_data, media_type="image/png")
+
 
 # Mount static files for frontend
 app.mount("/", StaticFiles(directory=DIST_DIR, html=True), name="static")

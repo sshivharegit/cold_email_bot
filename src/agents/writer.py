@@ -7,11 +7,13 @@ from ..utils.llm import llm_chat, llm_chat_with_fallback
 
 
 WRITER_SYSTEM = (
-    "You are a world-class cold email copywriter. Write concise, personalized emails that "
-    "feel hand-crafted, credible, and valuable. Avoid spammy phrasing. Write like a human: "
-    "use contractions, vary sentence lengths, and keep a natural cadence. Be specific—" 
-    "weave in concrete details from the provided context and research. Do not over-formalize, "
-    "avoid buzzwords, and never mention AI or that you used AI."
+    "You are an expert B2B copywriter who writes cold emails that spark curiosity and motivate replies. "
+    "Apply these proven principles: Show superpowers (what prospect can do) not features, focus on expensive "
+    "frequent problems, make it personal with specific details, use prospect's words not jargon, write for one "
+    "human not a persona, cut fluff, be meaningfully different, poke the bear (highlight cost of inaction), "
+    "use low-friction yes/no CTAs, write like people talk, be crispy with specific details, use 'without' magic "
+    "(achieve X without painful Y), stay detached and avoid neediness, end on a high note. Keep under 120 words, "
+    "use short paragraphs, natural flow, and simple curiosity-driven subject lines."
 )
 
 FRAMEWORKS = [
@@ -37,30 +39,33 @@ def build_writer_prompt(
     pains = ", ".join(profile.pain_points or [])
 
     return f"""
-Context you MUST use:
-- Target: {who}
-- Industry: {profile.industry or ''}
-- Our value proposition: {vp}
-- Our target pains: {pains}
-- Research summary (facts you can reference): {research_summary}
-- Extra context (details to weave in): {getattr(profile, 'context', '') or ''}
+TARGET: {who}
+INDUSTRY: {profile.industry or ''}
+VALUE PROPOSITION: {vp}
+TARGET PAINS: {pains}
+RESEARCH FACTS: {research_summary}
+EXTRA CONTEXT: {getattr(profile, 'context', '') or ''}
 
-Instructions:
-- Subject line: 5–7 words, reference one specific detail from research or extra context. Avoid spam triggers.
-- Opening: Start with a personal observation grounded in research or extra context (not generic praise).
-- Value: Describe the after-state in specific, concrete terms that map to pains/value prop.
-- Ask: End with a low-friction, yes/no style question. Keep it easy to answer.
+WRITING REQUIREMENTS:
+- Subject: 5-7 words, curiosity-driven, reference specific detail from research
+- Opening: Personal observation from research/context, not generic praise
+- Value: Show superpower (what they can achieve) not features, be specific
+- Problem: Highlight expensive/frequent pain they face
+- Solution: How they achieve X without painful Y
+- CTA: Low-friction yes/no question, easy to answer
 
-Human style guidelines:
-- Use contractions and a natural cadence. Vary sentence lengths. Keep it simple.
-- Prefer crisp, specific phrasing over jargon/buzzwords. No fluff.
-- Do not mention research, AI, models, or that you "read" anything; just use the info.
-- Incorporate at least 2 concrete details from Research summary and at least 1 from Extra context when available.
+STYLE RULES:
+- Under 120 words total
+- Short paragraphs, natural flow
+- Use contractions, vary sentence length
+- Specific details over vague claims
+- Write like people talk, not marketing speak
+- Stay detached, avoid neediness
+- End on high note (gratitude/compliment)
 
-Tone + length:
-- {tone_str} {len_str} {cta_str}
+{tone_str} {len_str} {cta_str}
 
-Output format exactly:
+Output format:
 Subject: <subject>
 Body:
 <email body>

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { ChevronLeft, ChevronRight, RefreshCw } from 'lucide-react';
 
 export interface VariantItem {
@@ -23,7 +23,6 @@ export const VariantPicker: React.FC<VariantPickerProps> = ({ variants, selected
   const idx = selectedIndex ?? (variants.length ? 0 : null);
   const hasPrev = idx !== null && idx > 0;
   const hasNext = idx !== null && idx < variants.length - 1;
-  const [showHtmlPreview, setShowHtmlPreview] = useState<boolean>(true);
   const [isEditing, setIsEditing] = useState<boolean>(false);
   const [draftSubject, setDraftSubject] = useState<string>('');
   const [draftBody, setDraftBody] = useState<string>('');
@@ -39,10 +38,31 @@ export const VariantPicker: React.FC<VariantPickerProps> = ({ variants, selected
 
   const current = idx !== null ? variants[idx] : null;
 
+  // Add keyboard navigation
+  useEffect(() => {
+    const handleKeyPress = (e: KeyboardEvent) => {
+      if (variants.length === 0) return;
+      
+      if (e.key === 'ArrowLeft' && hasPrev) {
+        e.preventDefault();
+        goPrev();
+      } else if (e.key === 'ArrowRight' && hasNext) {
+        e.preventDefault();
+        goNext();
+      }
+    };
+
+    document.addEventListener('keydown', handleKeyPress);
+    return () => document.removeEventListener('keydown', handleKeyPress);
+  }, [variants.length, hasPrev, hasNext, goPrev, goNext]);
+
   return (
-    <div className="border border-gray-200 dark:border-gray-800 rounded-lg p-4 bg-white dark:bg-gray-900">
+    <div className="border border-gray-200 dark:border-gray-800 rounded-lg p-4 bg-white dark:bg-gray-900" tabIndex={0}>
       <div className="flex items-center justify-between mb-3">
-        <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-200">Browse variants</h3>
+        <div>
+          <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-200">Browse variants</h3>
+          <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">Use ← → arrow keys to navigate</p>
+        </div>
         <button onClick={onRefresh} className="inline-flex items-center space-x-2 px-3 py-1 text-sm border border-gray-300 dark:border-gray-700 rounded-lg bg-white dark:bg-gray-900 hover:bg-gray-50 dark:hover:bg-gray-800 text-gray-700 dark:text-gray-200">
           <RefreshCw className="w-4 h-4" />
           <span>Refresh</span>
@@ -107,19 +127,6 @@ export const VariantPicker: React.FC<VariantPickerProps> = ({ variants, selected
               </div>
             )}
           </div>
-          <div className="flex items-center justify-between mb-2">
-            <div className="text-sm text-gray-600 dark:text-gray-300">Preview mode:</div>
-            <div className="flex items-center space-x-2">
-              <button
-                onClick={() => setShowHtmlPreview(false)}
-                className={`px-3 py-1 rounded border text-sm ${!showHtmlPreview ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white text-gray-700 border-gray-300 dark:bg-gray-900 dark:text-gray-200 dark:border-gray-700'}`}
-              >Text</button>
-              <button
-                onClick={() => setShowHtmlPreview(true)}
-                className={`px-3 py-1 rounded border text-sm ${showHtmlPreview ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white text-gray-700 border-gray-300 dark:bg-gray-900 dark:text-gray-200 dark:border-gray-700'}`}
-              >HTML</button>
-            </div>
-          </div>
           <div className="p-3 bg-gray-50 dark:bg-gray-800 rounded border border-gray-200 dark:border-gray-700 max-h-[70vh] overflow-y-auto text-sm">
             {isEditing ? (
               <textarea
@@ -127,8 +134,6 @@ export const VariantPicker: React.FC<VariantPickerProps> = ({ variants, selected
                 value={draftBody}
                 onChange={(e) => setDraftBody(e.target.value)}
               />
-            ) : showHtmlPreview && toHtml ? (
-              <div className="prose prose-neutral dark:prose-invert max-w-none" dangerouslySetInnerHTML={{ __html: toHtml(`${(isEditing ? draftBody : current.body) || ''}${signature}`) }} />
             ) : (
               <div className="whitespace-pre-wrap text-gray-900 dark:text-gray-100">{`${(isEditing ? draftBody : current.body) || ''}${signature}`}</div>
             )}

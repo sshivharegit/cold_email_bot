@@ -9,6 +9,7 @@ import { AuthPage } from './components/AuthPage';
 import { SingleEmailSection } from './components/SingleEmailSection';
 import { BatchEmailSection } from './components/BatchEmailSection';
 import { ReviewEmailsSection } from './components/ReviewEmailsSection';
+import { UserDetailsForm } from './components/UserDetailsForm';
 import { UserDetails, Prospect, GeneratedEmail, ActionType } from './types';
 import { generateEmailAPI, batchGenerateEmailsAPI, sendBatchEmailsAPI, checkAuthStatus } from './api';
 
@@ -297,9 +298,13 @@ function App() {
         links: [],
         tone: userDetails.tone,
         num_variants: 3,
-        include_critic: false,
+        include_critic: true,
       } as any);
-      const vars = (resp.variants || []).map(v => ({ subject: v.subject, body: sanitizeLLMSignature(v.body) }));
+      const vars = (resp.variants || []).map(v => ({ 
+        subject: v.subject, 
+        body: sanitizeLLMSignature(v.body),
+        critique: v.critique || undefined
+      }));
       setSingleVariants(vars);
       setSingleSelected(vars.length ? 0 : null);
     } catch (e) {
@@ -710,7 +715,7 @@ function App() {
         showBackButton={navigationHistory.length > 1}
       />
       <div className="w-full px-4 sm:px-6 lg:px-8 py-6">
-        <div className="flex">
+        <div className="flex min-h-[calc(100vh-140px)]">
           <Sidebar 
             mode={mode} 
             onChange={(newMode) => {
@@ -722,7 +727,7 @@ function App() {
             onToggleCollapse={() => setSidebarCollapsed(v => !v)}
           />
           <main className="flex-1 pl-6">
-            <div className="h-full">
+            <div className="w-full max-w-none">
               {mode === 'settings' ? (
                 <div className="space-y-8">
                   <div className="flex items-center justify-between">
@@ -733,7 +738,6 @@ function App() {
               ) : mode === 'single' ? (
                 <SingleEmailSection
                   userDetails={userDetails}
-                  setUserDetails={setUserDetails}
                   singleProspect={singleProspect}
                   setSingleProspect={setSingleProspect}
                   singleVariants={singleVariants}
@@ -745,7 +749,6 @@ function App() {
               ) : mode === 'batch' ? (
                 <BatchEmailSection
                   userDetails={userDetails}
-                  setUserDetails={setUserDetails}
                   prospects={prospects}
                   setProspects={setProspects}
                   generatedEmails={generatedEmails}
@@ -763,8 +766,13 @@ function App() {
                       Welcome to IceBreaker AI
                     </h2>
                     <p className="text-lg text-gray-600 dark:text-gray-400 mb-8">
-                      Choose an option from the sidebar to get started
+                      Configure your details and choose an option to get started
                     </p>
+                  </div>
+
+                  {/* User Details Section - Only in Home */}
+                  <div className="w-full">
+                    <UserDetailsForm userDetails={userDetails} onChange={setUserDetails} />
                   </div>
                   
                   <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
