@@ -69,7 +69,7 @@ class GmailSimpleService:
             print(f"Error removing token file: {e}")
         
     async def get_inbox_emails(self, max_results: int = 50) -> List[Dict[str, Any]]:
-        """Get emails from Gmail inbox"""
+        """Get emails from Gmail inbox only (not promotions, labels, etc.)"""
         if not self.access_token:
             raise ValueError("Not authenticated")
             
@@ -78,8 +78,10 @@ class GmailSimpleService:
             'Content-Type': 'application/json'
         }
         
-        # Get messages list
-        url = f"https://gmail.googleapis.com/gmail/v1/users/me/messages?maxResults={max_results}"
+        # Get messages list from INBOX only (exclude promotions, social, updates, forums)
+        # This query ensures we only get emails that are actually in the main inbox
+        query = "in:inbox -in:promotions -in:social -in:updates -in:forums"
+        url = f"https://gmail.googleapis.com/gmail/v1/users/me/messages?maxResults={max_results}&q={query}"
         
         try:
             async with httpx.AsyncClient() as client:

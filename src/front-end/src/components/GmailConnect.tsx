@@ -116,12 +116,6 @@ export const GmailConnect: React.FC<GmailConnectProps> = ({ onConnected }) => {
             </>
           )}
         </button>
-
-        <div className="mt-3 text-xs text-blue-600 dark:text-blue-400">
-          <p>• Only reads emails (no sending/modifying)</p>
-          <p>• Secure OAuth2 authentication</p>
-          <p>• You can disconnect anytime</p>
-        </div>
       </div>
     </div>
   );

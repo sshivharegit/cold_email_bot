@@ -1,5 +1,4 @@
 import React from 'react';
-import { UserDetailsForm } from './UserDetailsForm';
 import { CSVUpload } from './CSVUpload';
 import { ActionButtons } from './ActionButtons';
 import { BatchView } from './BatchView';
@@ -7,7 +6,6 @@ import { UserDetails, Prospect, GeneratedEmail, ActionType } from '../types';
 
 interface BatchEmailSectionProps {
   userDetails: UserDetails;
-  setUserDetails: (details: UserDetails) => void;
   prospects: Prospect[];
   setProspects: (prospects: Prospect[]) => void;
   generatedEmails: GeneratedEmail[];
@@ -21,7 +19,6 @@ interface BatchEmailSectionProps {
 
 export const BatchEmailSection: React.FC<BatchEmailSectionProps> = ({
   userDetails,
-  setUserDetails,
   prospects,
   setProspects,
   generatedEmails,
@@ -45,15 +42,12 @@ export const BatchEmailSection: React.FC<BatchEmailSectionProps> = ({
           </p>
         </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Left Column - User Details */}
-        <div>
-          <UserDetailsForm userDetails={userDetails} onChange={setUserDetails} />
-        </div>
-
-        {/* Middle Column - CSV Upload & Actions */}
-        <div className="space-y-6">
+      {/* Top Section - CSV Upload & Actions */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div className="w-full">
           <CSVUpload onProspectsLoaded={setProspects} prospects={prospects} />
+        </div>
+        <div className="w-full">
           <ActionButtons
             onAction={onAction}
             hasProspects={prospects.length > 0}
@@ -61,9 +55,15 @@ export const BatchEmailSection: React.FC<BatchEmailSectionProps> = ({
             processingAction={currentAction}
           />
         </div>
+      </div>
 
-        {/* Right Column - Batch View */}
-        <div>
+      {/* Bottom Section - Batch View (Full Width) */}
+      <div className="w-full">
+        <div className="bg-white dark:bg-gray-900 rounded-xl shadow-sm border border-gray-200 dark:border-gray-800 p-6">
+          <div className="mb-6">
+            <h3 className="text-xl font-semibold text-gray-900 dark:text-gray-100 mb-2">Batch Email Results</h3>
+            <p className="text-gray-600 dark:text-gray-400">Review and manage your generated emails</p>
+          </div>
           <BatchView
             emails={generatedEmails}
             onUpdateEmail={(index, updated) => {

@@ -1,5 +1,7 @@
-from typing import List, Optional
+from typing import List, Optional, Dict, Any
 from pydantic import BaseModel, Field, HttpUrl
+from datetime import datetime
+import uuid
 
 
 class ClientProfile(BaseModel):
@@ -188,3 +190,134 @@ class EmailCritiqueResponse(BaseModel):
     email_id: str
     critique: str
     success: bool
+
+
+# === ANALYTICS & TRACKING MODELS ===
+
+class EmailEvent(BaseModel):
+    event_type: str  # 'sent', 'delivered', 'opened', 'clicked', 'replied', 'bounced', 'unsubscribed'
+    timestamp: datetime
+    metadata: Optional[Dict[str, Any]] = None
+
+class EmailTracking(BaseModel):
+    tracking_id: str = Field(default_factory=lambda: str(uuid.uuid4()))
+    campaign_id: Optional[str] = None
+    prospect_email: str
+    subject: str
+    sent_at: datetime
+    events: List[EmailEvent] = Field(default_factory=list)
+    open_count: int = 0
+    click_count: int = 0
+    replied: bool = False
+    bounced: bool = False
+
+class CampaignAnalytics(BaseModel):
+    campaign_id: str
+    name: str
+    created_at: datetime
+    total_sent: int = 0
+    total_delivered: int = 0
+    total_opened: int = 0
+    total_clicked: int = 0
+    total_replied: int = 0
+    total_bounced: int = 0
+    open_rate: float = 0.0
+    click_rate: float = 0.0
+    reply_rate: float = 0.0
+    bounce_rate: float = 0.0
+
+class AnalyticsDashboard(BaseModel):
+    total_campaigns: int
+    total_emails_sent: int
+    overall_open_rate: float
+    overall_reply_rate: float
+    recent_campaigns: List[CampaignAnalytics]
+    top_performing_subjects: List[Dict[str, Any]]
+    engagement_trends: List[Dict[str, Any]]
+
+# === ENHANCED RESEARCH MODELS ===
+
+class SocialIntelligence(BaseModel):
+    linkedin_profile: Optional[str] = None
+    recent_posts: List[str] = Field(default_factory=list)
+    shared_connections: List[str] = Field(default_factory=list)
+    recent_job_changes: Optional[Dict[str, Any]] = None
+    social_activity_summary: Optional[str] = None
+
+class CompanyIntelligence(BaseModel):
+    recent_news: List[str] = Field(default_factory=list)
+    funding_info: Optional[Dict[str, Any]] = None
+    tech_stack: List[str] = Field(default_factory=list)
+    hiring_patterns: List[str] = Field(default_factory=list)
+    competitor_analysis: Optional[str] = None
+    growth_signals: List[str] = Field(default_factory=list)
+
+class EnhancedResearchResult(BaseModel):
+    basic_research: str
+    social_intelligence: Optional[SocialIntelligence] = None
+    company_intelligence: Optional[CompanyIntelligence] = None
+    research_confidence_score: float = 0.0
+    key_insights: List[str] = Field(default_factory=list)
+    personalization_opportunities: List[str] = Field(default_factory=list)
+
+# === ENHANCED GENERATION MODELS ===
+
+class EnhancedGenerationRequest(BaseModel):
+    profile: ClientProfile
+    links: List[HttpUrl] = Field(default_factory=list)
+    tone: Optional[str] = None
+    length: Optional[str] = None
+    call_to_action: Optional[str] = None
+    num_variants: int = Field(3, ge=1, le=6)
+    include_critic: bool = Field(False)
+    
+    # NEW OPTIONAL FEATURES
+    enable_enhanced_research: bool = Field(False, description="Enable social/company intelligence gathering")
+    enable_performance_prediction: bool = Field(False, description="Predict email performance scores")
+    campaign_id: Optional[str] = None
+    track_performance: bool = Field(False, description="Enable email tracking and analytics")
+
+class PerformanceScore(BaseModel):
+    overall_score: float = Field(ge=0, le=100)
+    deliverability_score: float = Field(ge=0, le=100)
+    engagement_score: float = Field(ge=0, le=100)
+    personalization_score: float = Field(ge=0, le=100)
+    factors: List[str] = Field(default_factory=list)
+
+class EnhancedEmailVariant(BaseModel):
+    subject: str
+    body: str
+    framework: Optional[str] = None
+    critique: Optional[str] = None
+    
+    # NEW OPTIONAL FIELDS
+    performance_score: Optional[PerformanceScore] = None
+    tracking_id: Optional[str] = None
+    personalization_elements: List[str] = Field(default_factory=list)
+
+class EnhancedGenerationResponse(BaseModel):
+    research_summary: str
+    variants: List[EnhancedEmailVariant]
+    
+    # NEW OPTIONAL FIELDS
+    enhanced_research: Optional[EnhancedResearchResult] = None
+    campaign_id: Optional[str] = None
+    generation_metadata: Dict[str, Any] = Field(default_factory=dict)
+
+# === API REQUEST/RESPONSE MODELS ===
+
+class TrackEmailEventRequest(BaseModel):
+    tracking_id: str
+    event_type: str
+    metadata: Optional[Dict[str, Any]] = None
+
+class AnalyticsQueryRequest(BaseModel):
+    start_date: Optional[datetime] = None
+    end_date: Optional[datetime] = None
+    campaign_ids: Optional[List[str]] = None
+    prospect_emails: Optional[List[str]] = None
+
+class AnalyticsResponse(BaseModel):
+    success: bool
+    data: Dict[str, Any]
+    message: Optional[str] = None

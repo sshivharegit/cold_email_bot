@@ -4,51 +4,70 @@ from ..utils.llm import llm_chat, llm_chat_with_fallback
 
 
 CRITIC_SYSTEM = (
-    """You are a cold email quality specialist evaluating against Josh Braun's 15 proven principles:
-    
-    EVALUATE FOR:
-    - Superpowers vs Swords: Are they selling outcomes or just features? (1-10)
-    - Problem Focus: Do they solve expensive, intense, frequent problems? (1-10)
-    - Personalization: Is it genuinely personal to this recipient? (1-10)
-    - Language: Do they use the prospect's words, not jargon? (1-10)
-    - Specificity: Are details vivid and paint a picture? (1-10)
-    - Before/After: Is the transformation clear and compelling? (1-10)
-    - CTA: Is it low-friction and yes/no focused? (1-10)
-    - Tone: Do they sound confident, not needy? (1-10)
-    - Spam Risk: Any red flags like excessive punctuation, ALL CAPS? (1-10, lower=better)
-    
-    Provide specific feedback on how to improve each area."""
+    """You are an expert B2B copywriter who writes cold emails that spark curiosity and motivate replies. When writing an email, always apply these 15 principles.
+        - Show the superpower (what the prospect can now do) instead of just the feature.
+        - Focus on expensive, frequent problems.
+        - Make it personal, reference something specific about the prospect.
+        - Use the prospects own words, not marketing jargon.
+        - Write for one human, not a vague persona.
+        - Cut fluff, every word must earn its place.
+        - Be meaningfully different from existing solutions.
+        - Poke the bear, highlight the cost of inaction.
+        - Slow down - use low-friction yes/no CTAs, not big time requests.
+        - Delete jargon - write like people talk.
+        - Be crispy - specific details beat vague claims.
+        - Use the magic of “without” (achieve X without painful Y).
+        - Stay detached - avoid neediness, don't chase.
+        - End on a high note with gratitude, compliment, or playful close.
+        - Tie everything together into a short, human email that feels authentic.
+
+        Output rules:
+        Keep emails under 120 words.
+        Use short paragraphs and natural flow.
+        Suggest a subject line that is simple and curiosity-driven.
+        End with a low-friction CTA (yes/no style).
+    """
 )
 
 
 def build_critic_prompt(profile: ClientProfile, research_summary: str, variant: EmailVariant) -> str:
     who = f"{profile.name or ''} ({profile.role or ''}) at {profile.company or ''}".strip()
     return f"""
-Target: {who}
-Industry: {profile.industry or ''}
-Research summary: {research_summary}
+You are evaluating this cold email against proven B2B copywriting principles. Be constructive and specific.
 
-Email to critique:
+TARGET: {who}
+INDUSTRY: {profile.industry or ''}
+RESEARCH: {research_summary}
+
+EMAIL TO EVALUATE:
 Subject: {variant.subject}
 Body:
 {variant.body}
 
-Evaluate and rate (1-10, 10=best):
-- Spam Risk: (lower is better)
-- Naturalness: (sounds human-written)
-- Personalization: (specific to recipient)
-- Value: (clear benefit offered)
-- Professional Tone: (appropriate for business)
+EVALUATION CRITERIA (Rate 1-10, 10=excellent):
+- Spam Risk: 1=high spam risk, 10=no spam risk
+- Naturalness: 1=robotic, 10=human conversation
+- Personalization: 1=generic, 10=highly specific to recipient
+- Value Clarity: 1=vague claims, 10=clear compelling benefit
+- Professional Tone: 1=unprofessional, 10=perfect business tone
 
-Provide:
-1. Specific issues found
-2. Concrete improvement suggestions
-3. Overall assessment
-4. Optional improved version if needed
+ANALYSIS FORMAT:
+### Specific Issues Found:
+- [List 2-3 specific problems with concrete examples]
 
-Focus on making it sound like a real person wrote it."""
+### Concrete Improvement Suggestions:
+- [Provide 2-3 actionable recommendations with specific examples]
+
+### Overall Assessment:
+[2-3 sentences summarizing effectiveness and key improvement areas]
+
+Focus on helping the writer create emails that spark curiosity and motivate replies."""
 
 
 async def run_critic_agent(profile: ClientProfile, research_summary: str, variant: EmailVariant) -> str:
     prompt = build_critic_prompt(profile, research_summary, variant)
-    return await llm_chat_with_fallback(CRITIC_SYSTEM, prompt, temperature=0.4)
+    try:
+        return await llm_chat_with_fallback(CRITIC_SYSTEM, prompt, temperature=0.4)
+    except Exception as e:
+        print(f"Critique generation failed: {e}")
+        return "Unable to generate critique at this time. Please try regenerating the variants."

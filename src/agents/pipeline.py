@@ -20,15 +20,22 @@ async def generate_emails(request: GenerationRequest) -> GenerationResponse:
     )
 
     if request.include_critic:
-        critiques = await asyncio.gather(
-            *[run_critic_agent(request.profile, research_summary, v) for v in variants]
-        )
-        for i, v in enumerate(variants):
-            variants[i] = EmailVariant(
-                subject=v.subject,
-                body=v.body,
-                framework=v.framework,
-                critique=critiques[i],
+        try:
+            critiques = await asyncio.gather(
+                *[run_critic_agent(request.profile, research_summary, v) for v in variants],
+                return_exceptions=True
             )
+            for i, v in enumerate(variants):
+                # Handle both successful critiques and exceptions
+                critique = critiques[i] if not isinstance(critiques[i], Exception) else None
+                variants[i] = EmailVariant(
+                    subject=v.subject,
+                    body=v.body,
+                    framework=v.framework,
+                    critique=critique,
+                )
+        except Exception as e:
+            print(f"Critique generation failed completely: {e}")
+            # Continue without critiques
 
     return GenerationResponse(research_summary=research_summary, variants=variants)
